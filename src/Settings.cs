@@ -240,20 +240,24 @@ namespace ServerPanel
             return new Settings();
         }
 
-        public void Save(string path)
+        // Returns null when saved, otherwise the reason it failed (for example a read-only folder).
+        public string Save(string path)
         {
+            string tmp = path + ".tmp";
             try
             {
                 XmlSerializer xs = new XmlSerializer(typeof(Settings));
-                string tmp = path + ".tmp";
                 using (FileStream fs = File.Create(tmp))
                     xs.Serialize(fs, this);
                 // Swap in one step so a failure can't leave no settings file at all.
                 if (File.Exists(path)) File.Replace(tmp, path, null);
                 else File.Move(tmp, path);
+                return null;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { }
+                return ex.Message;
             }
         }
     }

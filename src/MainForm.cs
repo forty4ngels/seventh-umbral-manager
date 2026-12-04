@@ -122,7 +122,7 @@ namespace ServerPanel
             if (String.IsNullOrEmpty(settings.GameClientPath) || !File.Exists(settings.GameClientPath))
             {
                 settings.GameClientPath = path;
-                if (smokeReport == null) settings.Save(settingsPath);
+                if (smokeReport == null) SaveSettings(false);
             }
             if (!hasGameIcon)
             {
@@ -440,7 +440,7 @@ namespace ServerPanel
                 settings.WindowHeight = Height;
             }
             settings.SplitterDistance = mainSplit.SplitterDistance;
-            if (smokeReport == null) settings.Save(settingsPath);
+            if (smokeReport == null) SaveSettings(false);
             pollTimer.Stop();
             uiTimer.Stop();
             tray.Visible = false;
@@ -1118,6 +1118,19 @@ namespace ServerPanel
             try { tray.ShowBalloonTip(5000, title, text.Length > 250 ? text.Substring(0, 250) : text, icon); } catch (Exception) { }
         }
 
+        // Saves the settings file. A failure is always logged; with showError it is also shown in a message box.
+        private bool SaveSettings(bool showError)
+        {
+            string error = settings.Save(settingsPath);
+            if (error == null) return true;
+            store.AddPanel("Panel", LogLevel.Error, "Settings could not be saved to " + settingsPath + ": " + error, EntryKind.Panel);
+            if (showError)
+                MessageBox.Show(this, "Settings could not be saved.\n\n" + settingsPath + "\n" + error +
+                    "\n\nIf the panel is in a protected folder such as Program Files, move it to a folder you can write to.",
+                    "Server Panel", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+
         private void ChangeServerFolder()
         {
             if (servers.Values.Any(s => s.IsAlive))
@@ -1127,7 +1140,12 @@ namespace ServerPanel
             }
             string before = settings.ServerRoot;
             if (!Program.ChooseServerRoot(settings, false) || settings.ServerRoot == before) return;
-            settings.Save(settingsPath);
+            if (!SaveSettings(true))
+            {
+                // Closing now would reopen on the old folder; keep the panel open instead.
+                settings.ServerRoot = before;
+                return;
+            }
             MessageBox.Show(this, "Server folder set to:\n\n" + settings.ServerRoot + "\n\nThe panel will close now. Open it again to load that folder's logs.",
                 "Change server folder", MessageBoxButtons.OK, MessageBoxIcon.Information);
             Close();
@@ -1182,9 +1200,10 @@ namespace ServerPanel
                 if (f.ShowDialog(this) != DialogResult.OK) return;
             }
             CopyInto(copy, settings);
-            settings.Save(settingsPath);
+            bool saved = SaveSettings(true);
             store.MaxEntries = Math.Max(10000, settings.MaxLogEntries);
-            store.AddPanel("Panel", LogLevel.Info, "Settings saved. Path and port changes apply now; servers already running keep their consoles.", EntryKind.Panel);
+            store.AddPanel("Panel", LogLevel.Info, (saved ? "Settings saved." : "Settings applied for this session only (not saved).") +
+                " Path and port changes apply now; servers already running keep their consoles.", EntryKind.Panel);
             RefreshMaintenance(true);
         }
 

@@ -38,7 +38,10 @@ namespace ServerPanel
                 if (!smoke && !Settings.IsServerRoot(settings.ServerRoot))
                 {
                     if (!ChooseServerRoot(settings, true)) return 1;
-                    settings.Save(settingsPath);
+                    string saveError = settings.Save(settingsPath);
+                    if (saveError != null)
+                        MessageBox.Show("The server folder could not be saved, so the panel will ask for it again next time.\n\n" +
+                            settingsPath + "\n" + saveError, "Server Panel setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
 
                 if (smoke)
