@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2 (2026-12-04)
+
+- With `ConsoleWindow` set to Hidden, Stop now closes the server's console window as Windows would, instead of always killing the server after 3 seconds. This lets the server write its last log lines. (Enceladeum)
+- If the settings file can't be saved (for example when the panel is in a protected folder such as Program Files), the panel now says so instead of losing the change silently. Changing the server folder keeps the panel open on the old folder when the new one can't be saved. (Enceladeum)
+
 ## 1.0.1 (2026-12-04)
 
 Fixes from a code review:
