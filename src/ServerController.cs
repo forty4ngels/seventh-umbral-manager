@@ -2,10 +2,41 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 
 namespace ServerPanel
 {
+    // Finds a process's console window, including a hidden one, and asks it to close.
+    internal static class ConsoleWindow
+    {
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32")] private static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+        [DllImport("user32")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
+        [DllImport("user32")] private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+        private const uint WM_CLOSE = 0x0010;
+
+        // Returns true if a console window was found and WM_CLOSE was posted to it.
+        public static bool Close(int processId)
+        {
+            IntPtr found = IntPtr.Zero;
+            EnumWindows(delegate(IntPtr h, IntPtr p)
+            {
+                uint pid;
+                GetWindowThreadProcessId(h, out pid);
+                if (pid != (uint)processId) return true;
+                StringBuilder cls = new StringBuilder(64);
+                GetClassName(h, cls, cls.Capacity);
+                if (cls.ToString() != "ConsoleWindowClass") return true;
+                found = h;
+                return false;
+            }, IntPtr.Zero);
+            return found != IntPtr.Zero && PostMessage(found, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+        }
+    }
+
     public enum ServerState { Stopped, Starting, Running, NotListening, Stopping, Crashed, StartupFailed }
 
     // Starts, stops and watches one server process. Processes started outside the panel are found and attached.
@@ -144,8 +175,12 @@ namespace ServerPanel
             try
             {
                 Proc.Refresh();
+                // Close the console window: the server exits as if its window was closed. MainWindowHandle
+                // skips hidden windows, so with ConsoleWindow = Hidden look the console window up directly.
                 if (Proc.MainWindowHandle != IntPtr.Zero)
-                    Proc.CloseMainWindow();   // closes the console window: the server exits as if its window was closed
+                    Proc.CloseMainWindow();
+                else
+                    ConsoleWindow.Close(Proc.Id);
                 if (!Proc.WaitForExit(graceMs))
                 {
                     Proc.Kill();
