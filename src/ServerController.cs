@@ -25,7 +25,9 @@ namespace ServerPanel
         public int LastExitCode;
         public DateTime LastExitTime;
         public bool StartupFailedSeen;   // "Press any key to continue" after a startup error
+        public bool CrashedWaiting;      // logged an unhandled exception; its console waits for Enter
         public bool AttachedExternally;
+        public int InaccessiblePid;      // running elevated: the panel can't watch or stop it
 
         private TimeSpan lastCpu;
         private DateTime lastCpuSample;
@@ -77,23 +79,33 @@ namespace ServerPanel
             try { found = Process.GetProcessesByName(name); }
             catch (Exception) { return false; }
 
+            int inaccessible = 0;
             foreach (Process p in found)
             {
+                // Opening the handle now keeps it for the life of the Process object, so HasExited and ExitCode
+                // keep working and the PID can't be reused under us. It fails for a server started elevated
+                // (for example from Visual Studio run as administrator) when the panel isn't.
+                try { IntPtr h = p.Handle; }
+                catch (Exception) { inaccessible = p.Id; continue; }
+
                 bool match = true;
                 try { match = String.Equals(p.MainModule.FileName, ExePath, StringComparison.OrdinalIgnoreCase); }
-                catch (Exception) { /* access denied: accept by name */ }
+                catch (Exception) { /* 32/64-bit mismatch: accept by name */ }
                 if (match)
                 {
+                    InaccessiblePid = 0;
                     Proc = p;
                     try { StartTime = p.StartTime; } catch (Exception) { StartTime = DateTime.Now; }
                     StopRequested = false;
                     StartupFailedSeen = false;
+                    CrashedWaiting = false;
                     AttachedExternally = true;
                     ResetCpu();
                     State = ServerState.Starting;
                     return true;
                 }
             }
+            InaccessiblePid = inaccessible;
             return false;
         }
 
@@ -114,6 +126,7 @@ namespace ServerPanel
             }
             StopRequested = false;
             StartupFailedSeen = false;
+            CrashedWaiting = false;
             AttachedExternally = false;
             ErrorsSinceStart = 0;
             Proc = Process.Start(psi);
@@ -197,6 +210,7 @@ namespace ServerPanel
 
             if (State == ServerState.Stopping) return;
             if (StartupFailedSeen) { State = ServerState.StartupFailed; return; }
+            if (CrashedWaiting) { State = ServerState.Crashed; return; }
             if (PortListening) State = ServerState.Running;
             else if ((DateTime.Now - StartTime).TotalSeconds < settings.StartupTimeoutSeconds) State = ServerState.Starting;
             else State = ServerState.NotListening;

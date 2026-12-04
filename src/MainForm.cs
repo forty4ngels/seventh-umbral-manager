@@ -508,8 +508,9 @@ namespace ServerPanel
             stopAllBtn.Enabled = anyAlive && !busy;
             startAllBtn.Enabled = !busy;
             restartAllBtn.Enabled = !busy;
-            tray.Text = "Server panel: " + String.Join(", ", Keys3.Select(k => k + " " + (servers[k].State == ServerState.Running ? "up" : ServerController.StateText(servers[k].State).ToLowerInvariant())).ToArray());
-            if (tray.Text.Length > 63) tray.Text = tray.Text.Substring(0, 63);
+            // NotifyIcon.Text throws above 63 characters, so cut the text before assigning it.
+            string tip = "Server panel: " + String.Join(", ", Keys3.Select(k => k + " " + (servers[k].State == ServerState.Running ? "up" : ServerController.StateText(servers[k].State).ToLowerInvariant())).ToArray());
+            tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
         }
 
         private void PollClient()
@@ -657,6 +658,16 @@ namespace ServerPanel
             if (servers.TryGetValue(e.Source, out c) && c.StartTime != DateTime.MinValue && e.Time >= c.StartTime.AddSeconds(-1))
             {
                 if (e.Level >= LogLevel.Error) c.ErrorsSinceStart++;
+                // The Map Server's crash handler logs this, then keeps its console open until Enter is pressed.
+                if (e.Level == LogLevel.Fatal && e.Message.StartsWith("Unhandled exception") && c.IsAlive && !c.CrashedWaiting)
+                {
+                    c.CrashedWaiting = true;
+                    if (initialLoadDone)
+                    {
+                        store.AddPanel(e.Source, LogLevel.Error, e.Source + " Server crashed (see the FATAL entry above). Its console is waiting for Enter; use Restart or Stop.", EntryKind.Panel);
+                        Balloon(e.Source + " Server crashed", "Unhandled exception. Its console is waiting for Enter. Use Restart in the panel.", ToolTipIcon.Error);
+                    }
+                }
                 if (e.Message.StartsWith("Press any key to continue") && c.IsAlive)
                 {
                     c.StartupFailedSeen = true;
@@ -718,7 +729,14 @@ namespace ServerPanel
                     store.AddPanel(c.Key, LogLevel.Warn, "Restarting " + c.Key + " Server automatically in 3 seconds.", EntryKind.Panel);
                     Timer t = new Timer();
                     t.Interval = 3000;
-                    t.Tick += delegate { t.Stop(); t.Dispose(); StartOne(c, false); };
+                    t.Tick += delegate
+                    {
+                        t.Stop();
+                        t.Dispose();
+                        // The user may have stopped everything or turned auto-restart off in the meantime.
+                        if (busy || !settings.AutoRestartCrashed || c.State != ServerState.Crashed || c.IsAlive) return;
+                        StartOne(c, false);
+                    };
                     t.Start();
                 }
                 else
@@ -774,6 +792,14 @@ namespace ServerPanel
         public bool StartOne(ServerController c, bool interactive)
         {
             if (c.IsAlive) return true;
+            if (c.InaccessiblePid != 0)
+            {
+                // Starting a second copy would fail on the port anyway.
+                string why = c.Key + " Server is already running as administrator (PID " + c.InaccessiblePid + "). Close it first, or run the panel as administrator.";
+                store.AddPanel(c.Key, LogLevel.Warn, "Not started: " + why, EntryKind.Panel);
+                if (interactive) MessageBox.Show(this, why, "Start", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
             try
             {
                 c.Start();
@@ -1000,6 +1026,7 @@ namespace ServerPanel
         private void ShowText(string title, string text)
         {
             using (Form f = new Form())
+            using (Font mono = new Font("Consolas", 9f))
             {
                 f.Text = title;
                 f.Size = new Size(760, 520);
@@ -1010,7 +1037,7 @@ namespace ServerPanel
                 t.ScrollBars = ScrollBars.Both;
                 t.WordWrap = false;
                 t.Dock = DockStyle.Fill;
-                t.Font = new Font("Consolas", 9f);
+                t.Font = mono;
                 t.Text = text.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
                 f.Controls.Add(t);
                 f.ShowDialog(this);
@@ -1061,7 +1088,8 @@ namespace ServerPanel
         private void OpenNotes()
         {
             string dir = settings.NotesDir();
-            Directory.CreateDirectory(dir);
+            try { Directory.CreateDirectory(dir); }
+            catch (Exception ex) { MessageBox.Show(this, "Could not open the notes folder " + dir + ":\n\n" + ex.Message, "Notes", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             string file = Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd") + ".txt");
             OpenPath(File.Exists(file) ? file : dir);
         }
@@ -1318,11 +1346,12 @@ namespace ServerPanel
             if (c.RestartNeeded) notes.Add("New build since this server started: restart to load it.");
             if (alive && c.AttachedExternally) notes.Add("Started outside the panel (attached).");
             if (s == ServerState.StartupFailed) notes.Add("Stopped at a startup error, waiting for a key press. Check the log, then Stop and Start.");
-            if (s == ServerState.Crashed) notes.Add("Exited without being stopped from the panel.");
+            if (s == ServerState.Crashed) notes.Add(alive ? "Crashed: its console is waiting for Enter. Use Restart." : "Exited without being stopped from the panel.");
+            if (!alive && c.InaccessiblePid != 0) notes.Add("Running as administrator (PID " + c.InaccessiblePid + "), so the panel can't watch or stop it. Close it, or run the panel as administrator.");
             if (c.Key == "Map" && ScriptsOutOfSync) notes.Add("Build scripts differ from Data\\scripts (see Maintenance).");
             noticeLabel.Text = String.Join("\n", notes.ToArray());
 
-            startBtn.Enabled = !alive;
+            startBtn.Enabled = !alive && c.InaccessiblePid == 0;
             stopBtn.Enabled = alive && s != ServerState.Stopping;
             restartBtn.Enabled = s != ServerState.Stopping;
         }

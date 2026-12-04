@@ -24,6 +24,7 @@ namespace ServerPanel
         private readonly ToolStripLabel countLabel;
         private readonly Timer searchDelay;
         private bool dirty;
+        private bool suppressDetail;
         private long clearedBeforeSeq;
 
         private static readonly Font MarkerFont = new Font("Consolas", 9f, FontStyle.Bold);
@@ -152,7 +153,7 @@ namespace ServerPanel
 
             store.Added += OnAdded;
             store.Updated += OnUpdated;
-            store.Trimmed += Rebuild;
+            store.Trimmed += OnTrimmed;
         }
 
         protected override void OnLoad(EventArgs e)
@@ -217,13 +218,39 @@ namespace ServerPanel
         private void OnUpdated(LogEntry e)
         {
             if (pause.Checked) return;
-            // A blank entry becomes an event block once its lines arrive, so it may now match.
-            if (rows.Count > 0 && rows[rows.Count - 1] == e) { dirty = true; return; }
-            if (Matches(e) && (rows.Count == 0 || rows[rows.Count - 1].Seq < e.Seq))
+            dirty = true;   // the row may be on screen with new text
+            // A blank entry becomes an event block once its lines arrive, so it may match now.
+            // Other servers' lines can arrive in between, so insert it in sequence order, not at the end.
+            int at = FindRow(e.Seq);
+            if (at >= 0 || !Matches(e)) return;
+            rows.Insert(~at, e);
+        }
+
+        // Binary search on Seq (rows are kept in Seq order). Returns the index, or the bitwise complement of the insert position.
+        private int FindRow(long seq)
+        {
+            int lo = 0, hi = rows.Count - 1;
+            while (lo <= hi)
             {
-                rows.Add(e);
-                dirty = true;
+                int mid = (lo + hi) / 2;
+                long s = rows[mid].Seq;
+                if (s == seq) return mid;
+                if (s < seq) lo = mid + 1; else hi = mid - 1;
             }
+            return ~lo;
+        }
+
+        // The store dropped its oldest entries: drop the same rows instead of rebuilding every view.
+        private void OnTrimmed()
+        {
+            if (store.Entries.Count == 0) { Rebuild(); return; }
+            long first = store.Entries[0].Seq;
+            int n = FindRow(first);
+            if (n < 0) n = ~n;
+            if (n == 0) return;
+            rows.RemoveRange(0, n);
+            list.SelectedIndices.Clear();
+            dirty = true;
         }
 
         // Called by the form's UI timer so bursts of lines cause one repaint.
@@ -316,6 +343,7 @@ namespace ServerPanel
 
         private void ShowDetail()
         {
+            if (suppressDetail) return;
             LogEntry e = Selected();
             if (e == null) { detail.Text = ""; return; }
             string text = e.FullText;
@@ -325,9 +353,19 @@ namespace ServerPanel
 
         private void SelectAll()
         {
+            // Each Add raises a selection event; without the flag the detail pane is rebuilt once per row.
+            suppressDetail = true;
             list.BeginUpdate();
-            for (int i = 0; i < rows.Count; i++) list.SelectedIndices.Add(i);
-            list.EndUpdate();
+            try
+            {
+                for (int i = 0; i < rows.Count; i++) list.SelectedIndices.Add(i);
+            }
+            finally
+            {
+                list.EndUpdate();
+                suppressDetail = false;
+            }
+            ShowDetail();
         }
 
         private static string Join(IEnumerable<LogEntry> entries)
@@ -374,7 +412,8 @@ namespace ServerPanel
                 d.Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*";
                 d.FileName = "log_" + (SourceFilter ?? (ErrorsOnly ? "errors" : "all")) + "_" + DateTime.Now.ToString("yyyy-MM-dd_HHmm") + ".txt";
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                File.WriteAllText(d.FileName, Join(rows));
+                try { File.WriteAllText(d.FileName, Join(rows)); }
+                catch (Exception ex) { MessageBox.Show(this, "Could not save:\n\n" + ex.Message, "Save", MessageBoxButtons.OK, MessageBoxIcon.Error); }
             }
         }
     }

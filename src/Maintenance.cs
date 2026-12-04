@@ -40,11 +40,14 @@ namespace ServerPanel
                 if (!m.Success) { error = "No <logger name='*' ... writeTo='file'> line found."; return false; }
                 string updated = text.Substring(0, m.Groups[2].Index) + level + text.Substring(m.Groups[2].Index + m.Groups[2].Length);
                 byte[] body = new UTF8Encoding(false).GetBytes(updated);
-                using (FileStream fs = new FileStream(configPath, FileMode.Create, FileAccess.Write))
+                // Write a temporary file and swap it in, so the server's autoReload never reads a half-written config.
+                string tmp = configPath + ".tmp";
+                using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
                 {
                     if (bom) fs.Write(new byte[] { 0xEF, 0xBB, 0xBF }, 0, 3);
                     fs.Write(body, 0, body.Length);
                 }
+                File.Replace(tmp, configPath, null);
                 return true;
             }
             catch (Exception ex) { error = ex.Message; return false; }

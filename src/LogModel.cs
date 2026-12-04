@@ -190,7 +190,8 @@ namespace ServerPanel
             if (Added != null) Added(e);
             if (Entries.Count > MaxEntries)
             {
-                Entries.RemoveRange(0, MaxEntries / 5);
+                // Trim down to 80% in one go, even if MaxEntries was just lowered a long way.
+                Entries.RemoveRange(0, Entries.Count - MaxEntries * 4 / 5);
                 if (Trimmed != null) Trimmed();
             }
         }
@@ -240,19 +241,42 @@ namespace ServerPanel
         public int Poll(LogStore store, long initialBytes)
         {
             string path = pathForDay(DateTime.Now);
+            int lines = 0;
             if (path != currentPath)
             {
-                bool firstOpen = currentPath == null;
+                // Same logs folder, next day: finish yesterday's file first (no size cap, including a last line
+                // without a newline), then read the new day's file from its start. Any other change (panel start,
+                // a new server folder in Settings) reads only the tail of the file.
+                bool rollover = currentPath != null && SameLogsRoot(currentPath, path);
+                if (rollover && offset >= 0)
+                {
+                    lines += ReadAppended(store, long.MaxValue);
+                    if (partial.Length > 0 && !skipFirstLine) { store.AddLine(Source, partial.ToString().TrimEnd('\r')); lines++; }
+                }
                 currentPath = path;
                 offset = -1;
                 partial.Length = 0;
                 decoder = new UTF8Encoding(false, false).GetDecoder();
-                // After a day rollover read the new file from its start; at panel start only its tail.
                 skipFirstLine = false;
-                if (!firstOpen) initialBytes = long.MaxValue;
-                pendingInitial = initialBytes;
+                pendingInitial = rollover ? long.MaxValue : initialBytes;
             }
+            return lines + ReadAppended(store, 16L * 1024 * 1024);
+        }
 
+        // <root>\logs\<date>\x.log: two paths share a root when only the date folder differs.
+        private static bool SameLogsRoot(string a, string b)
+        {
+            try
+            {
+                return String.Equals(Path.GetDirectoryName(Path.GetDirectoryName(a)), Path.GetDirectoryName(Path.GetDirectoryName(b)), StringComparison.OrdinalIgnoreCase)
+                    && String.Equals(Path.GetFileName(a), Path.GetFileName(b), StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception) { return false; }
+        }
+
+        // Reads up to maxBytes appended to the current file since the last read.
+        private int ReadAppended(LogStore store, long maxBytes)
+        {
             if (!File.Exists(currentPath)) return 0;
 
             int lines = 0;
@@ -278,7 +302,7 @@ namespace ServerPanel
                     fs.Seek(offset, SeekOrigin.Begin);
                     byte[] buf = new byte[64 * 1024];
                     char[] chars = new char[buf.Length + 8];
-                    long toRead = Math.Min(len - offset, 16L * 1024 * 1024);
+                    long toRead = Math.Min(len - offset, maxBytes);
                     while (toRead > 0)
                     {
                         int n = fs.Read(buf, 0, (int)Math.Min(buf.Length, toRead));

@@ -18,6 +18,13 @@ namespace ServerPanel
         // Returns the path of ffxivgame.exe, or null. Checks the setting, a running client, the uninstall registry and the usual folders.
         public static string Find(Settings settings)
         {
+            // Registry values and settings can hold malformed paths; never let the lookup take the panel down.
+            try { return FindCore(settings); }
+            catch (Exception) { return null; }
+        }
+
+        private static string FindCore(Settings settings)
+        {
             if (!String.IsNullOrEmpty(settings.GameClientPath) && File.Exists(settings.GameClientPath)) return settings.GameClientPath;
 
             string running = FromRunningProcess(settings.GameClientProcess);
@@ -79,6 +86,8 @@ namespace ServerPanel
                                     if (app == null) continue;
                                     string display = app.GetValue("DisplayName") as string;
                                     string loc = app.GetValue("InstallLocation") as string;
+                                    if (loc != null) loc = loc.Trim().Trim('"');
+                                    if (String.IsNullOrEmpty(loc) || loc.IndexOfAny(Path.GetInvalidPathChars()) >= 0) loc = null;
                                     if (display != null && loc != null && display.IndexOf("FINAL FANTASY XIV", StringComparison.OrdinalIgnoreCase) >= 0)
                                     {
                                         dirs.Add(loc);

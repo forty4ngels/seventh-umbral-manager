@@ -248,8 +248,9 @@ namespace ServerPanel
                 string tmp = path + ".tmp";
                 using (FileStream fs = File.Create(tmp))
                     xs.Serialize(fs, this);
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(tmp, path);
+                // Swap in one step so a failure can't leave no settings file at all.
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else File.Move(tmp, path);
             }
             catch (Exception)
             {

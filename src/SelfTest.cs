@@ -78,6 +78,26 @@ namespace ServerPanel
                     sb.AppendLine();
                 }
 
+                sb.AppendLine("== Midnight rollover (simulated): " + RolloverTest());
+
+                // NLog level change on a temporary copy: flip the level twice and check the file comes back byte for byte.
+                string cfg = settings.NLogConfigPath("Map");
+                if (File.Exists(cfg))
+                {
+                    string copy = Path.Combine(Path.GetTempPath(), "ServerPanel_selftest_NLog.config");
+                    File.Copy(cfg, copy, true);
+                    byte[] before = File.ReadAllBytes(copy);
+                    string lvl = NLogLevel.Read(copy);
+                    string err1, err2;
+                    bool ok1 = NLogLevel.Write(copy, lvl == "Info" ? "Debug" : "Info", out err1);
+                    string flipped = NLogLevel.Read(copy);
+                    bool ok2 = NLogLevel.Write(copy, lvl, out err2);
+                    bool same = before.SequenceEqual(File.ReadAllBytes(copy));
+                    sb.AppendLine("== NLog level round trip on a copy: " + lvl + " -> " + flipped + " -> " + NLogLevel.Read(copy) +
+                        (ok1 && ok2 && same ? ", bytes identical" : ", FAILED " + (err1 ?? err2 ?? "bytes differ")));
+                    File.Delete(copy);
+                }
+
                 ScriptSyncResult r = new ScriptSync().Compare(settings.ScriptsSourceDir(), settings.ScriptsBuildDir());
                 sb.AppendLine("== Scripts: " + r.Describe() + (r.ExtraInBuild.Count > 0 ? ", " + r.ExtraInBuild.Count + " only in build" : ""));
                 foreach (string f in r.Changed.Concat(r.Missing).Take(10)) sb.AppendLine("  " + f);
@@ -95,6 +115,36 @@ namespace ServerPanel
                 File.WriteAllText(reportPath, sb.ToString());
                 return 2;
             }
+        }
+
+        // Lines written to yesterday's file after the last poll, including a final line without a newline,
+        // must still be read when the tailer moves on to today's file.
+        private static string RolloverTest()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "ServerPanel_selftest_logs");
+            try
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+                string day1 = Path.Combine(root, "logs", "2026-01-01", "map.log");
+                string day2 = Path.Combine(root, "logs", "2026-01-02", "map.log");
+                Directory.CreateDirectory(Path.GetDirectoryName(day1));
+                Directory.CreateDirectory(Path.GetDirectoryName(day2));
+                string current = day1;
+                LogStore store = new LogStore();
+                LogTailer t = new LogTailer("Map", d => current);
+
+                File.WriteAllText(day1, "[01 Jan 2026 23:59:58.000] [INFO] one\r\n");
+                t.Poll(store, long.MaxValue);
+                File.AppendAllText(day1, "[01 Jan 2026 23:59:59.000] [INFO] two\r\n[01 Jan 2026 23:59:59.500] [INFO] three");
+                File.WriteAllText(day2, "[02 Jan 2026 00:00:00.100] [INFO] four\r\n");
+                current = day2;
+                t.Poll(store, 64 * 1024);
+
+                string got = String.Join(",", store.Entries.Select(e => e.Message).ToArray());
+                return got == "one,two,three,four" ? "ok (" + got + ")" : "FAILED, read: " + got;
+            }
+            catch (Exception ex) { return "FAILED: " + ex.Message; }
+            finally { try { Directory.Delete(root, true); } catch (Exception) { } }
         }
 
         private static string Trim(string s, int max)
