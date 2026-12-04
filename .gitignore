@@ -1,0 +1,10 @@
+# Build output, local settings and marker notes (bin\ also holds ServerPanel.settings.xml and notes\)
+bin/
+obj/
+dist/
+.vs/
+*.user
+
+# Icon extracted from the local game client (Square Enix's file): never commit or ship it
+assets/
+*.ico

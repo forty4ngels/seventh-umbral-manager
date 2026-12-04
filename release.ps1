@@ -1,0 +1,24 @@
+# Builds a release zip for GitHub: dist\ServerPanel-<version>.zip
+# The release exe is built WITHOUT the game icon so no Square Enix file is distributed;
+# the panel picks the icon up from the user's own game client at run time.
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+
+$csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
+
+$stage = 'dist\ServerPanel'
+if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+New-Item -ItemType Directory -Force $stage | Out-Null
+
+& $csc /nologo /target:winexe /optimize+ "/out:$stage\ServerPanel.exe" `
+    /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Xml.dll `
+    'src\*.cs'
+if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+
+Copy-Item README.md, LICENSE $stage
+$version = (Get-Item "$stage\ServerPanel.exe").VersionInfo.ProductVersion
+$zip = "dist\ServerPanel-$version.zip"
+Compress-Archive -Path "$stage\*" -DestinationPath $zip -Force
+Write-Host "Release: $zip"
+Get-ChildItem $stage | Format-Table Name, Length

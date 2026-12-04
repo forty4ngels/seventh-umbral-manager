@@ -1,0 +1,118 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace ServerPanel
+{
+    static class Program
+    {
+        [STAThread]
+        static int Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string settingsPath = Path.Combine(baseDir, "ServerPanel.settings.xml");
+            Settings settings = Settings.Load(settingsPath);
+
+            string mode = args.Length > 0 ? args[0] : "";
+            if (mode == "--selftest")
+                return SelfTest.Run(settings, args.Length > 1 ? args[1] : Path.Combine(baseDir, "selftest.txt"));
+            if (mode == "--extract-icon")
+                return ExtractIcon(settings, args);
+
+            bool smoke = mode == "--smoke";
+            string smokeReport = args.Length > 1 ? args[1] : Path.Combine(baseDir, "smoketest.txt");
+
+            bool createdNew;
+            using (Mutex mutex = new Mutex(true, "FFXIV_Meteor_ServerPanel", out createdNew))
+            {
+                if (!createdNew && !smoke)
+                {
+                    MessageBox.Show("The server panel is already open.", "Server Panel", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return 1;
+                }
+
+                if (!smoke && !Settings.IsServerRoot(settings.ServerRoot))
+                {
+                    if (!ChooseServerRoot(settings, true)) return 1;
+                    settings.Save(settingsPath);
+                }
+
+                if (smoke)
+                {
+                    Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+                    Application.ThreadException += delegate(object s, ThreadExceptionEventArgs e)
+                    {
+                        File.AppendAllText(smokeReport, "EXCEPTION: " + e.Exception + Environment.NewLine);
+                        Application.Exit();
+                    };
+                    File.WriteAllText(smokeReport, "smoke test started " + DateTime.Now + Environment.NewLine);
+                }
+
+                using (MainForm form = new MainForm(settings, settingsPath, smoke ? smokeReport : null))
+                    Application.Run(form);
+            }
+            return 0;
+        }
+
+        // First run (or the saved folder has gone): use a server checkout found near the panel, or ask for one.
+        // Returns false if the user cancels.
+        public static bool ChooseServerRoot(Settings settings, bool firstRun)
+        {
+            if (firstRun)
+            {
+                int count;
+                string found = Settings.DetectServerRoot(out count);
+                if (found != null)
+                {
+                    string head = count > 1
+                        ? "Found " + count + " Project Meteor server checkouts. The most recently built one is:"
+                        : "Found a Project Meteor server checkout at:";
+                    DialogResult r = MessageBox.Show(head + "\n\n" + found + "\n\nUse this folder? Choose No to pick a different one.",
+                        "Server Panel setup", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                    if (r == DialogResult.Cancel) return false;
+                    if (r == DialogResult.Yes) { settings.ServerRoot = found; return true; }
+                }
+                else
+                {
+                    string why = String.IsNullOrEmpty(settings.ServerRoot)
+                        ? "Choose the server checkout folder: the one that contains 'Lobby Server', 'World Server', 'Map Server' and 'Data'."
+                        : "The server folder\n\n" + settings.ServerRoot + "\n\nno longer contains the server projects. Choose the server checkout folder.";
+                    if (MessageBox.Show(why, "Server Panel setup", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return false;
+                }
+            }
+
+            while (true)
+            {
+                using (FolderBrowserDialog d = new FolderBrowserDialog())
+                {
+                    d.Description = "Select the server checkout folder (contains 'Lobby Server', 'World Server', 'Map Server' and 'Data').";
+                    d.ShowNewFolderButton = false;
+                    if (Directory.Exists(settings.ServerRoot)) d.SelectedPath = settings.ServerRoot;
+                    if (d.ShowDialog() != DialogResult.OK) return false;
+                    if (Settings.IsServerRoot(d.SelectedPath)) { settings.ServerRoot = d.SelectedPath; return true; }
+                    if (MessageBox.Show("That folder doesn't contain 'Lobby Server', 'World Server' and 'Map Server'.\n\nChoose again?",
+                        "Server Panel setup", MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) != DialogResult.Retry) return false;
+                }
+            }
+        }
+
+        // ServerPanel.exe --extract-icon <out.ico> [path\to\ffxivgame.exe]
+        // Used by build.bat. Exit code 0 = written, 3 = game client not found, 4 = no icon in it.
+        private static int ExtractIcon(Settings settings, string[] args)
+        {
+            if (args.Length < 2) return 2;
+            string game = args.Length > 2 ? args[2] : GameClient.Find(settings);
+            if (game == null || !File.Exists(game)) return 3;
+            byte[] ico = GameClient.ExtractIconFile(game);
+            if (ico == null) return 4;
+            string dir = Path.GetDirectoryName(Path.GetFullPath(args[1]));
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(args[1], ico);
+            return 0;
+        }
+    }
+}

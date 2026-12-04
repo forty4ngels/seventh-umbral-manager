@@ -1,0 +1,230 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+
+namespace ServerPanel
+{
+    public enum ServerState { Stopped, Starting, Running, NotListening, Stopping, Crashed, StartupFailed }
+
+    // Starts, stops and watches one server process. Processes started outside the panel are found and attached.
+    public class ServerController
+    {
+        public readonly string Key;   // "Lobby", "World", "Map"
+        private readonly Settings settings;
+
+        public Process Proc;
+        public DateTime StartTime = DateTime.MinValue;
+        public volatile bool StopRequested;
+        public ServerState State = ServerState.Stopped;
+        public bool PortListening;
+        public double CpuPercent;
+        public long MemoryBytes;
+        public int ErrorsSinceStart;
+        public int LastExitCode;
+        public DateTime LastExitTime;
+        public bool StartupFailedSeen;   // "Press any key to continue" after a startup error
+        public bool AttachedExternally;
+
+        private TimeSpan lastCpu;
+        private DateTime lastCpuSample;
+        private readonly List<DateTime> autoRestarts = new List<DateTime>();
+
+        // Raised (on the polling thread) when the process exits without a stop from the panel.
+        public event Action<ServerController> UnexpectedExit;
+
+        public ServerController(string key, Settings settings)
+        {
+            Key = key;
+            this.settings = settings;
+        }
+
+        public string ExePath { get { return settings.ExePath(Key); } }
+        public string BinDir { get { return settings.BinDir(Key); } }
+        public int Port { get { return settings.Port(Key); } }
+
+        public bool IsAlive
+        {
+            get
+            {
+                try { return Proc != null && !Proc.HasExited; }
+                catch (Exception) { return false; }
+            }
+        }
+
+        public TimeSpan Uptime
+        {
+            get { return IsAlive ? DateTime.Now - StartTime : TimeSpan.Zero; }
+        }
+
+        // A newer exe than the one running means a rebuild happened since start.
+        public bool RestartNeeded
+        {
+            get
+            {
+                if (!IsAlive) return false;
+                try { return File.GetLastWriteTime(ExePath) > StartTime.AddSeconds(2); }
+                catch (Exception) { return false; }
+            }
+        }
+
+        public bool TryAttach()
+        {
+            if (IsAlive) return true;
+            string name = Path.GetFileNameWithoutExtension(ExePath);
+            Process[] found;
+            try { found = Process.GetProcessesByName(name); }
+            catch (Exception) { return false; }
+
+            foreach (Process p in found)
+            {
+                bool match = true;
+                try { match = String.Equals(p.MainModule.FileName, ExePath, StringComparison.OrdinalIgnoreCase); }
+                catch (Exception) { /* access denied: accept by name */ }
+                if (match)
+                {
+                    Proc = p;
+                    try { StartTime = p.StartTime; } catch (Exception) { StartTime = DateTime.Now; }
+                    StopRequested = false;
+                    StartupFailedSeen = false;
+                    AttachedExternally = true;
+                    ResetCpu();
+                    State = ServerState.Starting;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void Start()
+        {
+            if (IsAlive) return;
+            if (!File.Exists(ExePath))
+                throw new FileNotFoundException("Server executable not found. Build the solution first.", ExePath);
+
+            ProcessStartInfo psi = new ProcessStartInfo(ExePath);
+            psi.WorkingDirectory = BinDir;
+            psi.UseShellExecute = true;
+            switch (settings.ConsoleWindow)
+            {
+                case ConsoleWindowMode.Hidden: psi.WindowStyle = ProcessWindowStyle.Hidden; break;
+                case ConsoleWindowMode.Normal: psi.WindowStyle = ProcessWindowStyle.Normal; break;
+                default: psi.WindowStyle = ProcessWindowStyle.Minimized; break;
+            }
+            StopRequested = false;
+            StartupFailedSeen = false;
+            AttachedExternally = false;
+            ErrorsSinceStart = 0;
+            Proc = Process.Start(psi);
+            try { StartTime = Proc.StartTime; } catch (Exception) { StartTime = DateTime.Now; }
+            ResetCpu();
+            State = ServerState.Starting;
+        }
+
+        // Blocking: run it off the UI thread.
+        public void Stop(int graceMs)
+        {
+            if (!IsAlive) { State = ServerState.Stopped; return; }
+            StopRequested = true;
+            State = ServerState.Stopping;
+            try
+            {
+                Proc.Refresh();
+                if (Proc.MainWindowHandle != IntPtr.Zero)
+                    Proc.CloseMainWindow();   // closes the console window: the server exits as if its window was closed
+                if (!Proc.WaitForExit(graceMs))
+                {
+                    Proc.Kill();
+                    Proc.WaitForExit(5000);
+                }
+            }
+            catch (Exception)
+            {
+                try { if (!Proc.HasExited) Proc.Kill(); } catch (Exception) { }
+            }
+            State = ServerState.Stopped;
+        }
+
+        private void ResetCpu()
+        {
+            try { lastCpu = Proc.TotalProcessorTime; } catch (Exception) { lastCpu = TimeSpan.Zero; }
+            lastCpuSample = DateTime.UtcNow;
+            CpuPercent = 0;
+        }
+
+        // Called about once a second from the UI timer.
+        public void Poll(HashSet<int> listeningPorts)
+        {
+            PortListening = listeningPorts.Contains(Port);
+
+            if (Proc == null)
+            {
+                if (State != ServerState.Crashed && State != ServerState.StartupFailed) State = ServerState.Stopped;
+                TryAttach();
+                return;
+            }
+
+            bool exited;
+            try { exited = Proc.HasExited; } catch (Exception) { exited = true; }
+
+            if (exited)
+            {
+                try { LastExitCode = Proc.ExitCode; } catch (Exception) { LastExitCode = 0; }
+                LastExitTime = DateTime.Now;
+                bool unexpected = !StopRequested;
+                Proc = null;
+                CpuPercent = 0;
+                MemoryBytes = 0;
+                State = unexpected ? (StartupFailedSeen ? ServerState.StartupFailed : ServerState.Crashed) : ServerState.Stopped;
+                if (unexpected && UnexpectedExit != null) UnexpectedExit(this);
+                return;
+            }
+
+            try
+            {
+                Proc.Refresh();
+                MemoryBytes = Proc.WorkingSet64;
+                TimeSpan cpu = Proc.TotalProcessorTime;
+                DateTime now = DateTime.UtcNow;
+                double wall = (now - lastCpuSample).TotalMilliseconds;
+                if (wall > 0)
+                    CpuPercent = (cpu - lastCpu).TotalMilliseconds / (wall * Environment.ProcessorCount) * 100.0;
+                lastCpu = cpu;
+                lastCpuSample = now;
+            }
+            catch (Exception) { }
+
+            if (State == ServerState.Stopping) return;
+            if (StartupFailedSeen) { State = ServerState.StartupFailed; return; }
+            if (PortListening) State = ServerState.Running;
+            else if ((DateTime.Now - StartTime).TotalSeconds < settings.StartupTimeoutSeconds) State = ServerState.Starting;
+            else State = ServerState.NotListening;
+        }
+
+        // Limits automatic restarts to 3 in 5 minutes so a server that cannot start does not loop forever.
+        public bool AllowAutoRestart()
+        {
+            DateTime cutoff = DateTime.Now.AddMinutes(-5);
+            autoRestarts.RemoveAll(t => t < cutoff);
+            if (autoRestarts.Count >= 3) return false;
+            autoRestarts.Add(DateTime.Now);
+            return true;
+        }
+
+        public static string StateText(ServerState s)
+        {
+            switch (s)
+            {
+                case ServerState.Stopped: return "Stopped";
+                case ServerState.Starting: return "Starting...";
+                case ServerState.Running: return "Running";
+                case ServerState.NotListening: return "Running, port not listening";
+                case ServerState.Stopping: return "Stopping...";
+                case ServerState.Crashed: return "Crashed";
+                case ServerState.StartupFailed: return "Startup failed";
+            }
+            return s.ToString();
+        }
+    }
+}

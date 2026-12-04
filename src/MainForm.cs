@@ -1,0 +1,1330 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace ServerPanel
+{
+    public class MainForm : Form
+    {
+        private static readonly string[] Keys3 = { "Lobby", "World", "Map" };
+
+        private readonly Settings settings;
+        private readonly string settingsPath;
+        private readonly string smokeReport;
+
+        private readonly LogStore store = new LogStore();
+        private readonly List<LogTailer> tailers = new List<LogTailer>();
+        private readonly Dictionary<string, ServerController> servers = new Dictionary<string, ServerController>();
+        private readonly Dictionary<string, ServerCard> cards = new Dictionary<string, ServerCard>();
+        private readonly List<LogView> views = new List<LogView>();
+        private readonly ScriptSync scriptSync = new ScriptSync();
+
+        private TabControl tabs;
+        private TabPage errorsTab;
+        private int unreadErrors;
+        private ToolStripTextBox markerBox;
+        private ToolStripButton startAllBtn, stopAllBtn, restartAllBtn;
+        private ToolStripStatusLabel dbStatus, clientStatus, scriptsStatus, entriesStatus;
+        private SplitContainer mainSplit;
+        private NotifyIcon tray;
+
+        // Maintenance panel
+        private readonly Dictionary<string, Label> logLevelLabels = new Dictionary<string, Label>();
+        private readonly Dictionary<string, Button> logLevelButtons = new Dictionary<string, Button>();
+        private Label scriptsLabel;
+        private ListView activity;
+
+        private Timer uiTimer, pollTimer;
+        private int pollTick;
+        private bool busy;
+        private bool initialLoadDone;
+        private ScriptSyncResult lastScripts;
+        private bool scriptCheckRunning;
+        private DateTime mapExeTime = DateTime.MinValue;
+        private readonly Dictionary<int, DateTime> clientPids = new Dictionary<int, DateTime>();
+        private bool dbUp;
+
+        private static readonly Regex LoginRx = new Regex(@"^(.+) has been added to the session list\.", RegexOptions.Compiled);
+        private static readonly Regex LobbyRx = new Regex(@"^User (\d+) => (Character Created|Character deleted|Character reserved) ""(.+)""|^User (\d+) => Select character id (\d+)", RegexOptions.Compiled);
+
+        public MainForm(Settings settings, string settingsPath, string smokeReport)
+        {
+            this.settings = settings;
+            this.settingsPath = settingsPath;
+            this.smokeReport = smokeReport;
+            store.MaxEntries = Math.Max(10000, settings.MaxLogEntries);
+
+            Text = "FFXIV 1.0 Server Panel " + Version + "  —  " + settings.ServerRoot;
+            Icon = LoadAppIcon();
+            KeyPreview = true;
+            Font = new Font("Segoe UI", 9f);
+            MinimumSize = new Size(1000, 650);
+            StartPosition = FormStartPosition.Manual;
+            Size = new Size(settings.WindowWidth, settings.WindowHeight);
+            if (settings.WindowX >= 0 && settings.WindowY >= 0 && IsOnScreen(new Rectangle(settings.WindowX, settings.WindowY, settings.WindowWidth, settings.WindowHeight)))
+                Location = new Point(settings.WindowX, settings.WindowY);
+            else
+                StartPosition = FormStartPosition.CenterScreen;
+            if (settings.WindowMaximized) WindowState = FormWindowState.Maximized;
+
+            foreach (string k in Keys3)
+            {
+                ServerController c = new ServerController(k, settings);
+                c.UnexpectedExit += OnUnexpectedExit;
+                servers[k] = c;
+            }
+
+            BuildUi();
+
+            store.Added += OnLogEntry;
+            foreach (string k in Keys3)
+            {
+                string key = k;
+                tailers.Add(new LogTailer(key, day => settings.LogPath(key, day)));
+            }
+
+            uiTimer = new Timer();
+            uiTimer.Interval = 250;
+            uiTimer.Tick += delegate { foreach (LogView v in views) v.Flush(); };
+            pollTimer = new Timer();
+            pollTimer.Interval = 1000;
+            pollTimer.Tick += delegate { PollAll(); };
+        }
+
+        public static string Version
+        {
+            get { Version v = Assembly.GetExecutingAssembly().GetName().Version; return v.Major + "." + v.Minor + "." + v.Build; }
+        }
+
+        private bool hasGameIcon;
+
+        // The icon built into the exe, else the installed game client's, else the default.
+        private Icon LoadAppIcon()
+        {
+            Icon i = GameClient.LoadPanelIcon(settings);
+            hasGameIcon = i != null;
+            return i ?? SystemIcons.Application;
+        }
+
+        // A running client tells us where the game is: remember it, and use its icon if we had none.
+        private void LearnGameClient(Process p)
+        {
+            string path;
+            try { path = p.MainModule.FileName; } catch (Exception) { return; }
+            if (String.IsNullOrEmpty(settings.GameClientPath) || !File.Exists(settings.GameClientPath))
+            {
+                settings.GameClientPath = path;
+                if (smokeReport == null) settings.Save(settingsPath);
+            }
+            if (!hasGameIcon)
+            {
+                Icon i = GameClient.LoadGameIcon(path);
+                if (i != null)
+                {
+                    hasGameIcon = true;
+                    Icon = i;
+                    tray.Icon = i;
+                }
+            }
+        }
+
+        private static bool IsOnScreen(Rectangle r)
+        {
+            foreach (Screen s in Screen.AllScreens)
+                if (s.WorkingArea.IntersectsWith(r)) return true;
+            return false;
+        }
+
+        // ------------------------------------------------------------------ UI
+
+        private void BuildUi()
+        {
+            ToolStrip top = new ToolStrip();
+            top.GripStyle = ToolStripGripStyle.Hidden;
+            top.Padding = new Padding(4, 2, 4, 2);
+            startAllBtn = AddButton(top, "▶ Start All", "Start Lobby and Map, wait for the Map Server's port, then start World", delegate { StartAll(); });
+            stopAllBtn = AddButton(top, "■ Stop All", "Stop World, Map, then Lobby", delegate { StopAll(true); });
+            restartAllBtn = AddButton(top, "↻ Restart All", "Stop all servers, then Start All", delegate { RestartAll(); });
+            top.Items.Add(new ToolStripSeparator());
+            top.Items.Add(new ToolStripLabel("Marker:"));
+            markerBox = new ToolStripTextBox();
+            markerBox.AutoSize = false;
+            markerBox.Width = 260;
+            markerBox.ToolTipText = "Type what you are about to test and press Enter. The marker appears in every log view and is saved to the notes file (Ctrl+M).";
+            markerBox.KeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Enter) { AddMarker(); e.Handled = true; e.SuppressKeyPress = true; }
+            };
+            top.Items.Add(markerBox);
+            AddButton(top, "Add marker", "Add a timestamped marker to the logs", delegate { AddMarker(); });
+            AddButton(top, "Copy since marker", "Copy all servers' log entries since the last marker (as shown in the All tab)", delegate { CopyAllSinceMarker(); });
+            top.Items.Add(new ToolStripSeparator());
+            AddButton(top, "phpMyAdmin", "Open phpMyAdmin in the browser", delegate { OpenPath(settings.PhpMyAdminUrl); });
+            AddButton(top, "Server folder", "Open the server checkout", delegate { OpenPath(settings.ServerRoot); });
+            AddButton(top, "Notes", "Open today's marker notes", delegate { OpenNotes(); });
+            AddButton(top, "Settings", "Paths, ports and behaviour", delegate { ShowSettings(); });
+            ToolStripDropDownButton more = new ToolStripDropDownButton("More");
+            more.DropDownItems.Add("Change server folder...", null, delegate { ChangeServerFolder(); });
+            more.DropDownItems.Add("Create desktop and Start menu shortcuts", null, delegate { CreateShortcuts(); });
+            more.DropDownItems.Add("Open the panel's folder", null, delegate { OpenPath(AppDomain.CurrentDomain.BaseDirectory); });
+            more.DropDownItems.Add(new ToolStripSeparator());
+            more.DropDownItems.Add("About", null, delegate
+            {
+                MessageBox.Show(this, "FFXIV 1.0 Server Panel " + Version + "\n\nStarts, stops and monitors the Project Meteor Lobby, World and Map servers.\n\nMIT licence. See README.md and LICENSE next to the panel.",
+                    "About", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            });
+            top.Items.Add(more);
+
+            // Top half: server cards + maintenance.
+            TableLayoutPanel cardsRow = new TableLayoutPanel();
+            cardsRow.Dock = DockStyle.Fill;
+            cardsRow.ColumnCount = 4;
+            cardsRow.RowCount = 1;
+            cardsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22f));
+            cardsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22f));
+            cardsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22f));
+            cardsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34f));
+            cardsRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            int col = 0;
+            foreach (string k in Keys3)
+            {
+                ServerCard card = new ServerCard(this, servers[k]);
+                cards[k] = card;
+                cardsRow.Controls.Add(card, col++, 0);
+            }
+            cardsRow.Controls.Add(BuildMaintenance(), 3, 0);
+
+            // Bottom half: log tabs.
+            tabs = new TabControl();
+            tabs.Dock = DockStyle.Fill;
+            AddViewTab("All servers", null, false);
+            AddViewTab("Map", "Map", false);
+            AddViewTab("World", "World", false);
+            AddViewTab("Lobby", "Lobby", false);
+            errorsTab = AddViewTab("Errors", null, true);
+            tabs.SelectedIndexChanged += delegate
+            {
+                if (tabs.SelectedTab == errorsTab) { unreadErrors = 0; errorsTab.Text = "Errors"; }
+            };
+
+            mainSplit = new SplitContainer();
+            mainSplit.Dock = DockStyle.Fill;
+            mainSplit.Orientation = Orientation.Horizontal;
+            mainSplit.Panel1.Controls.Add(cardsRow);
+            mainSplit.Panel2.Controls.Add(tabs);
+
+            StatusStrip status = new StatusStrip();
+            dbStatus = new ToolStripStatusLabel("MySQL: ?");
+            clientStatus = new ToolStripStatusLabel("Game client: ?");
+            scriptsStatus = new ToolStripStatusLabel("Scripts: ?");
+            entriesStatus = new ToolStripStatusLabel("");
+            entriesStatus.Spring = true;
+            entriesStatus.TextAlign = ContentAlignment.MiddleRight;
+            foreach (ToolStripStatusLabel l in new[] { dbStatus, clientStatus, scriptsStatus })
+            {
+                l.BorderSides = ToolStripStatusLabelBorderSides.Right;
+                l.Padding = new Padding(4, 0, 8, 0);
+            }
+            status.Items.AddRange(new ToolStripItem[] { dbStatus, clientStatus, scriptsStatus, entriesStatus });
+
+            Controls.Add(mainSplit);
+            Controls.Add(top);
+            Controls.Add(status);
+
+            tray = new NotifyIcon();
+            tray.Icon = Icon;
+            tray.Text = "FFXIV 1.0 Server Panel";
+            tray.Visible = true;
+            ContextMenuStrip trayMenu = new ContextMenuStrip();
+            trayMenu.Items.Add("Show panel", null, delegate { RestoreFromTray(); });
+            trayMenu.Items.Add("Start All", null, delegate { StartAll(); });
+            trayMenu.Items.Add("Stop All", null, delegate { StopAll(true); });
+            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add("Close panel (servers keep running)", null, delegate { Close(); });
+            tray.ContextMenuStrip = trayMenu;
+            tray.DoubleClick += delegate { RestoreFromTray(); };
+            tray.BalloonTipClicked += delegate { RestoreFromTray(); };
+        }
+
+        private static ToolStripButton AddButton(ToolStrip bar, string text, string tip, EventHandler click)
+        {
+            ToolStripButton b = new ToolStripButton(text);
+            b.ToolTipText = tip;
+            b.Click += click;
+            bar.Items.Add(b);
+            return b;
+        }
+
+        private TabPage AddViewTab(string title, string source, bool errorsOnly)
+        {
+            LogView v = new LogView(store, source, errorsOnly);
+            views.Add(v);
+            TabPage p = new TabPage(title);
+            p.Controls.Add(v);
+            tabs.TabPages.Add(p);
+            if (errorsOnly)
+            {
+                v.UnreadErrors += delegate(int n)
+                {
+                    if (!initialLoadDone || tabs.SelectedTab == errorsTab) return;
+                    unreadErrors += n;
+                    errorsTab.Text = "Errors (" + unreadErrors + ")";
+                };
+            }
+            return p;
+        }
+
+        private Control BuildMaintenance()
+        {
+            GroupBox g = new GroupBox();
+            g.Text = "Maintenance";
+            g.Dock = DockStyle.Fill;
+            g.Padding = new Padding(6);
+
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.Dock = DockStyle.Fill;
+            t.ColumnCount = 1;
+            t.RowCount = 4;
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+            FlowLayoutPanel levels = new FlowLayoutPanel();
+            levels.AutoSize = true;
+            levels.WrapContents = true;
+            levels.Dock = DockStyle.Fill;
+            Label title = new Label();
+            title.Text = "File log level:";
+            title.AutoSize = true;
+            title.Margin = new Padding(0, 7, 4, 0);
+            levels.Controls.Add(title);
+            ToolTip tip = new ToolTip();
+            foreach (string k in Keys3)
+            {
+                string key = k;
+                Label l = new Label();
+                l.AutoSize = true;
+                l.Margin = new Padding(6, 7, 2, 0);
+                l.Text = k + ": ?";
+                Button b = new Button();
+                b.Text = "Debug";
+                b.AutoSize = true;
+                b.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                b.Margin = new Padding(0, 2, 4, 0);
+                b.Click += delegate { ToggleLogLevel(key); };
+                tip.SetToolTip(b, "Change the file logger level in " + k + " Server's NLog.config. NLog reloads it automatically; no restart needed. A rebuild resets it to Info.");
+                logLevelLabels[k] = l;
+                logLevelButtons[k] = b;
+                levels.Controls.Add(l);
+                levels.Controls.Add(b);
+            }
+            t.Controls.Add(levels, 0, 0);
+
+            FlowLayoutPanel scripts = new FlowLayoutPanel();
+            scripts.AutoSize = true;
+            scripts.Dock = DockStyle.Fill;
+            Label st = new Label();
+            st.Text = "Scripts (Data\\scripts → build):";
+            st.AutoSize = true;
+            st.Margin = new Padding(0, 7, 4, 0);
+            scriptsLabel = new Label();
+            scriptsLabel.AutoSize = true;
+            scriptsLabel.Margin = new Padding(0, 7, 6, 0);
+            scriptsLabel.Text = "checking...";
+            Button sync = new Button();
+            sync.Text = "Sync now";
+            sync.AutoSize = true;
+            sync.Click += delegate { SyncScripts(true); };
+            tip.SetToolTip(sync, "Copy changed and missing scripts from Data\\scripts to the Map Server's build folder. Scripts load from disk on each use, so no restart is needed.");
+            Button det = new Button();
+            det.Text = "Details";
+            det.AutoSize = true;
+            det.Click += delegate { ShowScriptDetails(); };
+            scripts.Controls.Add(st);
+            scripts.Controls.Add(scriptsLabel);
+            scripts.Controls.Add(sync);
+            scripts.Controls.Add(det);
+            t.Controls.Add(scripts, 0, 1);
+
+            Label actTitle = new Label();
+            actTitle.Text = "Player activity (logins, character create/delete/select):";
+            actTitle.AutoSize = true;
+            actTitle.Margin = new Padding(0, 8, 0, 2);
+            t.Controls.Add(actTitle, 0, 2);
+
+            activity = new ListView();
+            activity.Dock = DockStyle.Fill;
+            activity.View = View.Details;
+            activity.FullRowSelect = true;
+            activity.HeaderStyle = ColumnHeaderStyle.Nonclickable;
+            activity.Columns.Add("Time", 70);
+            activity.Columns.Add("Event", 110);
+            activity.Columns.Add("Detail", 260);
+            t.Controls.Add(activity, 0, 3);
+
+            g.Controls.Add(t);
+            return g;
+        }
+
+        // ------------------------------------------------------------------ lifecycle
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            try { mainSplit.SplitterDistance = Math.Max(180, Math.Min(settings.SplitterDistance, mainSplit.Height - 200)); } catch (Exception) { }
+
+            Cursor = Cursors.WaitCursor;
+            long initial = Math.Max(64, settings.InitialLogKilobytes) * 1024L;
+            foreach (LogTailer t in tailers) t.Poll(store, initial);
+            initialLoadDone = true;
+            Cursor = Cursors.Default;
+            store.AddPanel("Panel", LogLevel.Info, "Server panel started. Server root: " + settings.ServerRoot, EntryKind.Panel);
+            foreach (LogView v in views) v.Rebuild();
+
+            try { mapExeTime = File.GetLastWriteTime(settings.ExePath("Map")); } catch (Exception) { }
+            PollAll();
+            uiTimer.Start();
+            pollTimer.Start();
+
+            if (smokeReport != null)
+            {
+                Timer t2 = new Timer();
+                t2.Interval = 4000;
+                t2.Tick += delegate { t2.Stop(); WriteSmokeReport(); Close(); };
+                t2.Start();
+            }
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (WindowState == FormWindowState.Minimized && settings.MinimizeToTray && tray != null)
+            {
+                Hide();
+                tray.ShowBalloonTip(1500, "Server panel", "Still running here. Double-click to open.", ToolTipIcon.Info);
+            }
+        }
+
+        private void RestoreFromTray()
+        {
+            Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (busy && smokeReport == null)
+            {
+                if (MessageBox.Show(this, "A start or stop sequence is still running. Close anyway?", "Server panel", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+            }
+            settings.WindowMaximized = WindowState == FormWindowState.Maximized;
+            if (WindowState == FormWindowState.Normal)
+            {
+                settings.WindowX = Left;
+                settings.WindowY = Top;
+                settings.WindowWidth = Width;
+                settings.WindowHeight = Height;
+            }
+            settings.SplitterDistance = mainSplit.SplitterDistance;
+            if (smokeReport == null) settings.Save(settingsPath);
+            pollTimer.Stop();
+            uiTimer.Stop();
+            tray.Visible = false;
+            tray.Dispose();
+            base.OnFormClosing(e);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == (Keys.Control | Keys.F))
+            {
+                LogView v = CurrentView();
+                if (v != null) v.FocusSearch();
+                return true;
+            }
+            if (keyData == (Keys.Control | Keys.M))
+            {
+                markerBox.Focus();
+                return true;
+            }
+            if (keyData == Keys.F5)
+            {
+                RefreshMaintenance(true);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        private LogView CurrentView()
+        {
+            if (tabs.SelectedTab == null || tabs.SelectedTab.Controls.Count == 0) return null;
+            return tabs.SelectedTab.Controls[0] as LogView;
+        }
+
+        // ------------------------------------------------------------------ polling
+
+        private void PollAll()
+        {
+            pollTick++;
+            long initial = Math.Max(64, settings.InitialLogKilobytes) * 1024L;
+            foreach (LogTailer t in tailers) t.Poll(store, initial);
+
+            HashSet<int> ports = Net.ListeningPorts();
+            foreach (ServerController c in servers.Values) c.Poll(ports);
+            foreach (ServerCard card in cards.Values) card.UpdateView();
+
+            // Database
+            if (Net.IsLocal(settings.MySqlHost)) dbUp = ports.Contains(settings.MySqlPort);
+            else if (pollTick % 5 == 1)
+            {
+                string host = settings.MySqlHost;
+                int port = settings.MySqlPort;
+                Task.Run(() => Net.CanConnect(host, port, 800)).ContinueWith(t => { dbUp = t.Result; }, TaskScheduler.FromCurrentSynchronizationContext());
+            }
+            dbStatus.Text = "MySQL " + settings.MySqlHost + ":" + settings.MySqlPort + (dbUp ? "  up" : "  NOT reachable");
+            dbStatus.ForeColor = dbUp ? Color.DarkGreen : Color.Firebrick;
+
+            if (pollTick % 2 == 0) PollClient();
+            if (pollTick % 5 == 1) RefreshMaintenance(false);
+            if (pollTick % 3 == 0) CheckNewBuild();
+
+            entriesStatus.Text = store.Entries.Count.ToString("N0") + " log entries in memory   " + DateTime.Now.ToString("HH:mm:ss");
+
+            bool anyAlive = servers.Values.Any(s => s.IsAlive);
+            stopAllBtn.Enabled = anyAlive && !busy;
+            startAllBtn.Enabled = !busy;
+            restartAllBtn.Enabled = !busy;
+            tray.Text = "Server panel: " + String.Join(", ", Keys3.Select(k => k + " " + (servers[k].State == ServerState.Running ? "up" : ServerController.StateText(servers[k].State).ToLowerInvariant())).ToArray());
+            if (tray.Text.Length > 63) tray.Text = tray.Text.Substring(0, 63);
+        }
+
+        private void PollClient()
+        {
+            Process[] procs;
+            try { procs = Process.GetProcessesByName(settings.GameClientProcess); }
+            catch (Exception) { procs = new Process[0]; }
+
+            HashSet<int> now = new HashSet<int>();
+            foreach (Process p in procs)
+            {
+                now.Add(p.Id);
+                if (!clientPids.ContainsKey(p.Id))
+                {
+                    DateTime st = DateTime.Now;
+                    try { st = p.StartTime; } catch (Exception) { }
+                    clientPids[p.Id] = st;
+                    LearnGameClient(p);
+                    if (initialLoadDone && (DateTime.Now - st).TotalSeconds < 30)
+                        store.AddPanel("Panel", LogLevel.Info, "Game client started (PID " + p.Id + ").", EntryKind.Panel);
+                }
+            }
+            foreach (int pid in clientPids.Keys.ToList())
+            {
+                if (now.Contains(pid)) continue;
+                clientPids.Remove(pid);
+                DateTime since = DateTime.Now.AddMinutes(-2);
+                int id = pid;
+                // Windows writes the crash event a few seconds after the process ends.
+                Task.Run(() =>
+                {
+                    System.Threading.Thread.Sleep(6000);
+                    string crash = ClientCrashInfo.FindRecentCrash(settings.GameClientProcess, since);
+                    if (crash == null) { System.Threading.Thread.Sleep(10000); crash = ClientCrashInfo.FindRecentCrash(settings.GameClientProcess, since); }
+                    return crash;
+                }).ContinueWith(t =>
+                {
+                    if (IsDisposed) return;
+                    if (t.Result != null)
+                    {
+                        store.AddPanel("Panel", LogLevel.Error, "Game client (PID " + id + ") " + t.Result + ".", EntryKind.Panel);
+                        AddActivity("Client crash", t.Result);
+                        Balloon("Game client crashed", t.Result, ToolTipIcon.Error);
+                    }
+                    else
+                        store.AddPanel("Panel", LogLevel.Info, "Game client closed (PID " + id + ").", EntryKind.Panel);
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+            }
+
+            if (clientPids.Count == 0) { clientStatus.Text = "Game client: not running"; clientStatus.ForeColor = Color.DimGray; }
+            else
+            {
+                KeyValuePair<int, DateTime> first = clientPids.First();
+                clientStatus.Text = "Game client: running (PID " + first.Key + ", since " + first.Value.ToString("HH:mm") + ")";
+                clientStatus.ForeColor = Color.DarkGreen;
+            }
+        }
+
+        private void RefreshMaintenance(bool force)
+        {
+            foreach (string k in Keys3)
+            {
+                string lvl = NLogLevel.Read(settings.NLogConfigPath(k));
+                Label l = logLevelLabels[k];
+                Button b = logLevelButtons[k];
+                if (lvl == null)
+                {
+                    l.Text = k + ": n/a";
+                    l.ForeColor = Color.DimGray;
+                    b.Enabled = false;
+                    continue;
+                }
+                b.Enabled = true;
+                l.Text = k + ": " + lvl;
+                bool isDebug = lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase) || lvl.Equals("Trace", StringComparison.OrdinalIgnoreCase);
+                l.ForeColor = (k == "Map" && !isDebug) ? Color.Firebrick : (isDebug ? Color.DarkGreen : Color.Black);
+                b.Text = isDebug ? "Set Info" : "Set Debug";
+            }
+
+            if (scriptCheckRunning && !force) return;
+            scriptCheckRunning = true;
+            string src = settings.ScriptsSourceDir(), dst = settings.ScriptsBuildDir();
+            Task.Run(() => scriptSync.Compare(src, dst)).ContinueWith(t =>
+            {
+                scriptCheckRunning = false;
+                if (IsDisposed || t.IsFaulted) return;
+                lastScripts = t.Result;
+                UpdateScriptsLabel();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
+        private void UpdateScriptsLabel()
+        {
+            if (lastScripts == null) return;
+            string d = lastScripts.Describe();
+            scriptsLabel.Text = d;
+            scriptsLabel.ForeColor = lastScripts.InSync ? Color.DarkGreen : Color.Firebrick;
+            scriptsStatus.Text = "Scripts: " + d;
+            scriptsStatus.ForeColor = scriptsLabel.ForeColor;
+            cards["Map"].ScriptsOutOfSync = !lastScripts.InSync && lastScripts.Error == null;
+        }
+
+        private void CheckNewBuild()
+        {
+            DateTime t;
+            try { t = File.GetLastWriteTime(settings.ExePath("Map")); } catch (Exception) { return; }
+            if (mapExeTime == DateTime.MinValue) { mapExeTime = t; return; }
+            if (t <= mapExeTime) return;
+            // Wait until the build has finished writing.
+            if ((DateTime.Now - t).TotalSeconds < 3) return;
+            mapExeTime = t;
+
+            string lvl = NLogLevel.Read(settings.NLogConfigPath("Map")) ?? "?";
+            ScriptSyncResult r = scriptSync.Compare(settings.ScriptsSourceDir(), settings.ScriptsBuildDir());
+            StringBuilder msg = new StringBuilder("New Map Server build detected (" + t.ToString("HH:mm:ss") + "). File log level: " + lvl + ". Scripts: " + r.Describe() + ".");
+
+            if (settings.AutoFixAfterBuild)
+            {
+                if (!lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase))
+                {
+                    string err;
+                    msg.Append(NLogLevel.Write(settings.NLogConfigPath("Map"), "Debug", out err) ? " Log level set to Debug." : " Could not set Debug: " + err);
+                }
+                if (!r.InSync && r.Error == null)
+                {
+                    string err;
+                    List<string> copied = scriptSync.Sync(settings.ScriptsSourceDir(), settings.ScriptsBuildDir(), out err);
+                    msg.Append(" Synced " + copied.Count + " script(s)." + (err != null ? " Errors: " + err : ""));
+                }
+            }
+            else if (!lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase) || !r.InSync)
+            {
+                msg.Append(" Use the Maintenance panel to fix (or turn on AutoFixAfterBuild in Settings).");
+            }
+            if (servers["Map"].IsAlive) msg.Append(" Restart the Map Server to load the new build.");
+            store.AddPanel("Map", LogLevel.Warn, msg.ToString(), EntryKind.Panel);
+            Balloon("New Map Server build", msg.ToString(), ToolTipIcon.Info);
+            RefreshMaintenance(true);
+        }
+
+        // Watches every new log entry for things the panel reacts to.
+        private void OnLogEntry(LogEntry e)
+        {
+            ServerController c;
+            if (servers.TryGetValue(e.Source, out c) && c.StartTime != DateTime.MinValue && e.Time >= c.StartTime.AddSeconds(-1))
+            {
+                if (e.Level >= LogLevel.Error) c.ErrorsSinceStart++;
+                if (e.Message.StartsWith("Press any key to continue") && c.IsAlive)
+                {
+                    c.StartupFailedSeen = true;
+                    if (initialLoadDone)
+                    {
+                        store.AddPanel(e.Source, LogLevel.Error, e.Source + " Server stopped at a startup error and is waiting for a key press. See the error above, fix it, then Stop and Start.", EntryKind.Panel);
+                        Balloon(e.Source + " Server failed to start", "It is waiting for a key press. Check its log.", ToolTipIcon.Error);
+                    }
+                }
+            }
+
+            if (e.Source == "Map")
+            {
+                Match m = LoginRx.Match(e.Message);
+                if (m.Success) AddActivity("Login", m.Groups[1].Value, e.Time);
+            }
+            else if (e.Source == "Lobby")
+            {
+                Match m = LobbyRx.Match(e.Message);
+                if (m.Success)
+                {
+                    if (m.Groups[2].Success && m.Groups[2].Value.Length > 0)
+                    {
+                        string what = m.Groups[2].Value.Replace("Character ", "");
+                        AddActivity(char.ToUpper(what[0]) + what.Substring(1), m.Groups[3].Value + " (user " + m.Groups[1].Value + ")", e.Time);
+                    }
+                    else
+                        AddActivity("Select char", "character id " + m.Groups[5].Value + " (user " + m.Groups[4].Value + ")", e.Time);
+                }
+            }
+        }
+
+        private void AddActivity(string what, string detail)
+        {
+            AddActivity(what, detail, DateTime.Now);
+        }
+
+        private void AddActivity(string what, string detail, DateTime time)
+        {
+            ListViewItem it = new ListViewItem(new string[] { time.ToString("HH:mm:ss"), what, detail });
+            if (what == "Login") it.ForeColor = Color.DarkGreen;
+            else if (what == "Deleted" || what == "Client crash") it.ForeColor = Color.Firebrick;
+            activity.Items.Insert(0, it);
+            while (activity.Items.Count > 300) activity.Items.RemoveAt(activity.Items.Count - 1);
+        }
+
+        // ------------------------------------------------------------------ start / stop
+
+        private void OnUnexpectedExit(ServerController c)
+        {
+            string how = c.State == ServerState.StartupFailed ? "failed to start" : "exited unexpectedly";
+            store.AddPanel(c.Key, LogLevel.Error, c.Key + " Server " + how + " (exit code " + c.LastExitCode + ").", EntryKind.Panel);
+            Balloon(c.Key + " Server " + how, "Exit code " + c.LastExitCode + " at " + c.LastExitTime.ToString("HH:mm:ss"), ToolTipIcon.Error);
+
+            if (settings.AutoRestartCrashed && c.State == ServerState.Crashed && !busy)
+            {
+                if (c.AllowAutoRestart())
+                {
+                    store.AddPanel(c.Key, LogLevel.Warn, "Restarting " + c.Key + " Server automatically in 3 seconds.", EntryKind.Panel);
+                    Timer t = new Timer();
+                    t.Interval = 3000;
+                    t.Tick += delegate { t.Stop(); t.Dispose(); StartOne(c, false); };
+                    t.Start();
+                }
+                else
+                    store.AddPanel(c.Key, LogLevel.Error, "Not restarting " + c.Key + " Server again: it crashed 3 times in 5 minutes.", EntryKind.Panel);
+            }
+        }
+
+        private bool CheckDatabase()
+        {
+            bool up = Net.IsLocal(settings.MySqlHost) ? Net.ListeningPorts().Contains(settings.MySqlPort) : Net.CanConnect(settings.MySqlHost, settings.MySqlPort, 1500);
+            dbUp = up;
+            if (up) return true;
+            return MessageBox.Show(this,
+                "MySQL is not reachable at " + settings.MySqlHost + ":" + settings.MySqlPort + ".\n\nStart WAMP (MySQL) first. The servers stop at startup without a database.\n\nStart anyway?",
+                "Database not running", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+        }
+
+        // Offers the two post-build fixes before the Map Server starts. Returns false to cancel.
+        private bool PrepareMapStart()
+        {
+            if (!settings.CheckBeforeMapStart) return true;
+
+            string cfg = settings.NLogConfigPath("Map");
+            string lvl = NLogLevel.Read(cfg);
+            if (lvl != null && !lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase) && !lvl.Equals("Trace", StringComparison.OrdinalIgnoreCase))
+            {
+                DialogResult r = MessageBox.Show(this,
+                    "The Map Server's file log level is " + lvl + " (a rebuild resets it).\n\nSet it to Debug before starting?",
+                    "Map Server log level", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (r == DialogResult.Cancel) return false;
+                if (r == DialogResult.Yes) SetLogLevel("Map", "Debug");
+            }
+
+            ScriptSyncResult s = scriptSync.Compare(settings.ScriptsSourceDir(), settings.ScriptsBuildDir());
+            lastScripts = s;
+            UpdateScriptsLabel();
+            if (s.Error == null && !s.InSync)
+            {
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("The Map Server's build folder has out-of-date scripts: " + s.Describe() + ".");
+                sb.AppendLine();
+                foreach (string f in s.Changed.Concat(s.Missing).Take(12)) sb.AppendLine("  " + f);
+                if (s.Changed.Count + s.Missing.Count > 12) sb.AppendLine("  ...");
+                sb.AppendLine();
+                sb.Append("Copy them from Data\\scripts before starting?");
+                DialogResult r = MessageBox.Show(this, sb.ToString(), "Scripts out of sync", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (r == DialogResult.Cancel) return false;
+                if (r == DialogResult.Yes) SyncScripts(false);
+            }
+            return true;
+        }
+
+        public bool StartOne(ServerController c, bool interactive)
+        {
+            if (c.IsAlive) return true;
+            try
+            {
+                c.Start();
+                store.AddPanel(c.Key, LogLevel.Info, "Started " + c.Key + " Server (PID " + c.Proc.Id + ").", EntryKind.Panel);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                store.AddPanel(c.Key, LogLevel.Error, "Could not start " + c.Key + " Server: " + ex.Message, EntryKind.Panel);
+                if (interactive) MessageBox.Show(this, "Could not start " + c.Key + " Server:\n\n" + ex.Message, "Start", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
+            }
+        }
+
+        // Start button on a card.
+        public async void StartSingle(ServerController c)
+        {
+            if (busy || c.IsAlive) return;
+            if (!CheckDatabase()) return;
+            if (c.Key == "Map" && !PrepareMapStart()) return;
+            if (c.Key == "World" && !servers["Map"].PortListening)
+            {
+                if (MessageBox.Show(this, "The World Server connects to the Map Server when it starts, and the Map Server is not listening yet.\n\nStart World anyway?",
+                    "Start World Server", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            }
+            busy = true;
+            try
+            {
+                StartOne(c, true);
+                await Task.Delay(300);
+            }
+            finally { busy = false; }
+        }
+
+        public async void StopSingle(ServerController c, bool confirm)
+        {
+            if (busy || !c.IsAlive) return;
+            if (confirm && !ConfirmStop(new[] { c })) return;
+            busy = true;
+            try { await StopServers(new[] { c }); }
+            finally { busy = false; }
+        }
+
+        public async void RestartSingle(ServerController c)
+        {
+            if (busy) return;
+            if (c.IsAlive && !ConfirmStop(new[] { c })) return;
+            if (!CheckDatabase()) return;
+            if (c.Key == "Map" && !PrepareMapStart()) return;
+            busy = true;
+            try
+            {
+                await StopServers(new[] { c });
+                await Task.Delay(500);
+                StartOne(c, true);
+            }
+            finally { busy = false; }
+        }
+
+        private bool ConfirmStop(IEnumerable<ServerController> list)
+        {
+            if (smokeReport != null) return true;
+            bool touchesGame = list.Any(s => s.Key != "Lobby" && s.IsAlive);
+            if (clientPids.Count > 0 && touchesGame)
+            {
+                return MessageBox.Show(this, "The game client is running. Stopping " + String.Join(" and ", list.Where(s => s.IsAlive).Select(s => s.Key).ToArray()) +
+                    " will disconnect it.\n\nContinue?", "Stop servers", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+            }
+            return true;
+        }
+
+        private async Task StopServers(IEnumerable<ServerController> ordered)
+        {
+            foreach (ServerController c in ordered)
+            {
+                if (!c.IsAlive) continue;
+                store.AddPanel(c.Key, LogLevel.Info, "Stopping " + c.Key + " Server...", EntryKind.Panel);
+                cards[c.Key].UpdateView();
+                ServerController cc = c;
+                await Task.Run(() => cc.Stop(3000));
+                store.AddPanel(c.Key, LogLevel.Info, c.Key + " Server stopped.", EntryKind.Panel);
+                cards[c.Key].UpdateView();
+            }
+        }
+
+        private async void StartAll()
+        {
+            if (busy) return;
+            if (!CheckDatabase()) return;
+            if (!servers["Map"].IsAlive && !PrepareMapStart()) return;
+            busy = true;
+            try { await StartAllCore(); }
+            finally { busy = false; }
+        }
+
+        private async Task StartAllCore()
+        {
+            store.AddPanel("Panel", LogLevel.Info, "Start All: Lobby and Map, then World once the Map Server is listening.", EntryKind.Panel);
+            StartOne(servers["Lobby"], true);
+            if (!StartOne(servers["Map"], true)) return;
+
+            ServerController map = servers["Map"];
+            DateTime deadline = DateTime.Now.AddSeconds(Math.Max(5, settings.StartupTimeoutSeconds));
+            while (DateTime.Now < deadline)
+            {
+                if (Net.ListeningPorts().Contains(map.Port)) break;
+                if (!map.IsAlive) break;
+                await Task.Delay(500);
+            }
+            if (!map.IsAlive)
+            {
+                store.AddPanel("Map", LogLevel.Error, "Map Server ended during startup; World Server not started.", EntryKind.Panel);
+                return;
+            }
+            if (!Net.ListeningPorts().Contains(map.Port))
+            {
+                if (MessageBox.Show(this, "The Map Server is not listening on port " + map.Port + " after " + settings.StartupTimeoutSeconds + " seconds.\n\nStart the World Server anyway?",
+                    "Start All", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            }
+            StartOne(servers["World"], true);
+        }
+
+        private async void StopAll(bool confirm)
+        {
+            if (busy) return;
+            List<ServerController> order = new List<ServerController> { servers["World"], servers["Map"], servers["Lobby"] };
+            if (!order.Any(s => s.IsAlive)) return;
+            if (confirm && !ConfirmStop(order)) return;
+            busy = true;
+            try { await StopServers(order); }
+            finally { busy = false; }
+        }
+
+        private async void RestartAll()
+        {
+            if (busy) return;
+            List<ServerController> order = new List<ServerController> { servers["World"], servers["Map"], servers["Lobby"] };
+            if (!ConfirmStop(order)) return;
+            if (!CheckDatabase()) return;
+            if (!PrepareMapStart()) return;
+            busy = true;
+            try
+            {
+                await StopServers(order);
+                await Task.Delay(1000);
+                await StartAllCore();
+            }
+            finally { busy = false; }
+        }
+
+        // ------------------------------------------------------------------ maintenance actions
+
+        private void ToggleLogLevel(string key)
+        {
+            string lvl = NLogLevel.Read(settings.NLogConfigPath(key));
+            if (lvl == null) return;
+            bool isDebug = lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase) || lvl.Equals("Trace", StringComparison.OrdinalIgnoreCase);
+            SetLogLevel(key, isDebug ? "Info" : "Debug");
+        }
+
+        private void SetLogLevel(string key, string level)
+        {
+            string err;
+            string path = settings.NLogConfigPath(key);
+            if (NLogLevel.Write(path, level, out err))
+            {
+                string reload = NLogLevel.AutoReload(path) ? " (applied live)" : " (restart the server to apply)";
+                store.AddPanel(key, LogLevel.Info, key + " Server file log level set to " + level + reload + ".", EntryKind.Panel);
+            }
+            else
+            {
+                store.AddPanel(key, LogLevel.Error, "Could not change " + key + " Server log level: " + err, EntryKind.Panel);
+                MessageBox.Show(this, "Could not change the log level:\n\n" + err, "Log level", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            RefreshMaintenance(false);
+        }
+
+        private void SyncScripts(bool confirm)
+        {
+            ScriptSyncResult r = scriptSync.Compare(settings.ScriptsSourceDir(), settings.ScriptsBuildDir());
+            if (r.Error != null) { MessageBox.Show(this, r.Error, "Sync scripts", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+            if (r.InSync)
+            {
+                if (confirm) MessageBox.Show(this, "Scripts are already in sync.", "Sync scripts", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                lastScripts = r;
+                UpdateScriptsLabel();
+                return;
+            }
+            if (confirm)
+            {
+                if (MessageBox.Show(this, "Copy " + (r.Changed.Count + r.Missing.Count) + " script file(s) from Data\\scripts to the Map Server's build folder?\n\nFiles that exist only in the build folder are left alone.",
+                    "Sync scripts", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            }
+            string err;
+            List<string> copied = scriptSync.Sync(settings.ScriptsSourceDir(), settings.ScriptsBuildDir(), out err);
+            string msg = "Synced " + copied.Count + " script(s) to the build folder" + (copied.Count > 0 && copied.Count <= 10 ? ": " + String.Join(", ", copied.ToArray()) : "") + ".";
+            store.AddPanel("Map", err == null ? LogLevel.Info : LogLevel.Error, msg + (err != null ? " Errors: " + err : ""), EntryKind.Panel);
+            RefreshMaintenance(true);
+        }
+
+        private void ShowScriptDetails()
+        {
+            ScriptSyncResult r = scriptSync.Compare(settings.ScriptsSourceDir(), settings.ScriptsBuildDir());
+            lastScripts = r;
+            UpdateScriptsLabel();
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("Source: " + settings.ScriptsSourceDir());
+            sb.AppendLine("Build:  " + settings.ScriptsBuildDir());
+            sb.AppendLine("Checked " + r.CheckedAt.ToString("HH:mm:ss") + ": " + r.Describe());
+            sb.AppendLine();
+            Section(sb, "Changed (source differs from build)", r.Changed);
+            Section(sb, "Missing in build", r.Missing);
+            Section(sb, "Only in build (not touched by Sync)", r.ExtraInBuild);
+            ShowText("Script sync details", sb.ToString());
+        }
+
+        private static void Section(StringBuilder sb, string title, List<string> items)
+        {
+            sb.AppendLine(title + ": " + items.Count);
+            foreach (string s in items) sb.AppendLine("  " + s);
+            sb.AppendLine();
+        }
+
+        private void ShowText(string title, string text)
+        {
+            using (Form f = new Form())
+            {
+                f.Text = title;
+                f.Size = new Size(760, 520);
+                f.StartPosition = FormStartPosition.CenterParent;
+                TextBox t = new TextBox();
+                t.Multiline = true;
+                t.ReadOnly = true;
+                t.ScrollBars = ScrollBars.Both;
+                t.WordWrap = false;
+                t.Dock = DockStyle.Fill;
+                t.Font = new Font("Consolas", 9f);
+                t.Text = text.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+                f.Controls.Add(t);
+                f.ShowDialog(this);
+            }
+        }
+
+        // ------------------------------------------------------------------ markers, misc
+
+        private void AddMarker()
+        {
+            string text = markerBox.Text.Trim();
+            if (text.Length == 0) text = "Marker";
+            store.AddPanel("Note", LogLevel.Info, "=== " + text + " ===", EntryKind.Marker);
+            markerBox.Text = "";
+            try
+            {
+                string dir = settings.NotesDir();
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd") + ".txt"), DateTime.Now.ToString("HH:mm:ss") + "  " + text + Environment.NewLine);
+            }
+            catch (Exception) { }
+        }
+
+        private void CopyAllSinceMarker()
+        {
+            int start = -1;
+            for (int i = store.Entries.Count - 1; i >= 0; i--)
+                if (store.Entries[i].Kind == EntryKind.Marker) { start = i; break; }
+            if (start < 0)
+            {
+                MessageBox.Show(this, "No marker yet. Type a note in the Marker box and press Enter first.", "Copy since marker", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            LogView all = views[0];
+            StringBuilder sb = new StringBuilder();
+            int n = 0;
+            for (int i = start; i < store.Entries.Count; i++)
+            {
+                LogEntry e = store.Entries[i];
+                if (!all.Matches(e)) continue;
+                sb.AppendLine(e.FullText);
+                n++;
+            }
+            try { Clipboard.SetText(sb.ToString()); } catch (Exception ex) { MessageBox.Show(this, ex.Message); return; }
+            store.AddPanel("Panel", LogLevel.Info, "Copied " + n + " entries since the last marker (filters of the All tab).", EntryKind.Panel);
+        }
+
+        private void OpenNotes()
+        {
+            string dir = settings.NotesDir();
+            Directory.CreateDirectory(dir);
+            string file = Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd") + ".txt");
+            OpenPath(File.Exists(file) ? file : dir);
+        }
+
+        public void OpenPath(string path)
+        {
+            try { Process.Start(path); }
+            catch (Exception ex) { MessageBox.Show(this, "Could not open " + path + ":\n\n" + ex.Message, "Open", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
+        public void OpenLog(string key)
+        {
+            string path = settings.LogPath(key, DateTime.Now);
+            if (File.Exists(path)) OpenPath(path);
+            else OpenPath(Path.GetDirectoryName(Path.GetDirectoryName(path)));
+        }
+
+        public void ShowErrorsFor(string key)
+        {
+            tabs.SelectedTab = errorsTab;
+        }
+
+        private void Balloon(string title, string text, ToolTipIcon icon)
+        {
+            if (tray == null || smokeReport != null) return;
+            try { tray.ShowBalloonTip(5000, title, text.Length > 250 ? text.Substring(0, 250) : text, icon); } catch (Exception) { }
+        }
+
+        private void ChangeServerFolder()
+        {
+            if (servers.Values.Any(s => s.IsAlive))
+            {
+                MessageBox.Show(this, "Stop the servers before changing the server folder.", "Change server folder", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            string before = settings.ServerRoot;
+            if (!Program.ChooseServerRoot(settings, false) || settings.ServerRoot == before) return;
+            settings.Save(settingsPath);
+            MessageBox.Show(this, "Server folder set to:\n\n" + settings.ServerRoot + "\n\nThe panel will close now. Open it again to load that folder's logs.",
+                "Change server folder", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Close();
+        }
+
+        private void CreateShortcuts()
+        {
+            string exe = Application.ExecutablePath;
+            // Explorer shows the exe's own icon if one was built in; otherwise point the shortcut at the game client's icon.
+            string iconSource = exe;
+            if (!GameClient.PanelHasBuiltInIcon())
+            {
+                string game = GameClient.Find(settings);
+                if (game != null) iconSource = game;
+            }
+            try
+            {
+                List<string> made = GameClient.CreateShortcuts(exe, iconSource);
+                store.AddPanel("Panel", LogLevel.Info, "Created shortcuts: " + String.Join(", ", made.ToArray()), EntryKind.Panel);
+                MessageBox.Show(this, "Created:\n\n" + String.Join("\n", made.ToArray()), "Shortcuts", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not create the shortcuts:\n\n" + ex.Message, "Shortcuts", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void ShowSettings()
+        {
+            Settings copy = Clone(settings);
+            using (Form f = new Form())
+            {
+                f.Text = "Settings";
+                f.Size = new Size(620, 640);
+                f.StartPosition = FormStartPosition.CenterParent;
+                PropertyGrid grid = new PropertyGrid();
+                grid.Dock = DockStyle.Fill;
+                grid.SelectedObject = copy;
+                grid.ToolbarVisible = false;
+                FlowLayoutPanel buttons = new FlowLayoutPanel();
+                buttons.Dock = DockStyle.Bottom;
+                buttons.FlowDirection = FlowDirection.RightToLeft;
+                buttons.Height = 40;
+                Button cancel = new Button(); cancel.Text = "Cancel"; cancel.DialogResult = DialogResult.Cancel;
+                Button ok = new Button(); ok.Text = "Save"; ok.DialogResult = DialogResult.OK;
+                buttons.Controls.Add(cancel);
+                buttons.Controls.Add(ok);
+                f.AcceptButton = ok;
+                f.CancelButton = cancel;
+                f.Controls.Add(grid);
+                f.Controls.Add(buttons);
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+            }
+            CopyInto(copy, settings);
+            settings.Save(settingsPath);
+            store.MaxEntries = Math.Max(10000, settings.MaxLogEntries);
+            store.AddPanel("Panel", LogLevel.Info, "Settings saved. Path and port changes apply now; servers already running keep their consoles.", EntryKind.Panel);
+            RefreshMaintenance(true);
+        }
+
+        private static Settings Clone(Settings s)
+        {
+            Settings c = new Settings();
+            CopyInto(s, c);
+            return c;
+        }
+
+        private static void CopyInto(Settings from, Settings to)
+        {
+            foreach (PropertyInfo p in typeof(Settings).GetProperties())
+                if (p.CanRead && p.CanWrite) p.SetValue(to, p.GetValue(from, null), null);
+        }
+
+        private void WriteSmokeReport()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("smoke test finished " + DateTime.Now);
+            sb.AppendLine("entries in memory: " + store.Entries.Count);
+            foreach (LogTailer t in tailers) sb.AppendLine("tail " + t.Source + ": " + t.CurrentPath + (File.Exists(t.CurrentPath) ? "" : " (missing)"));
+            foreach (ServerController c in servers.Values)
+                sb.AppendLine("server " + c.Key + ": " + ServerController.StateText(c.State) + (c.IsAlive ? " pid " + c.Proc.Id : "") + ", port " + c.Port + (c.PortListening ? " listening" : " not listening") + ", errors since start " + c.ErrorsSinceStart);
+            for (int i = 0; i < views.Count; i++) sb.AppendLine("view " + tabs.TabPages[i].Text + ": rows matching " + store.Entries.Count(e => views[i].Matches(e)));
+            foreach (string k in Keys3) sb.AppendLine("log level " + k + ": " + logLevelLabels[k].Text);
+            sb.AppendLine("scripts: " + scriptsLabel.Text);
+            sb.AppendLine("activity rows: " + activity.Items.Count);
+            sb.AppendLine(dbStatus.Text);
+            sb.AppendLine(clientStatus.Text);
+            try
+            {
+                using (Bitmap bmp = new Bitmap(Width, Height))
+                {
+                    DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
+                    bmp.Save(Path.ChangeExtension(smokeReport, ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
+            catch (Exception ex) { sb.AppendLine("screenshot failed: " + ex.Message); }
+            File.AppendAllText(smokeReport, sb.ToString());
+        }
+    }
+
+    // One server's status card.
+    public class ServerCard : GroupBox
+    {
+        private readonly MainForm form;
+        private readonly ServerController c;
+        private readonly Label stateLabel, infoLabel, noticeLabel;
+        private readonly LinkLabel errorsLink;
+        private readonly Button startBtn, stopBtn, restartBtn;
+        public bool ScriptsOutOfSync;
+
+        public ServerCard(MainForm form, ServerController c)
+        {
+            this.form = form;
+            this.c = c;
+            Text = c.Key + " Server   (port " + c.Port + ")";
+            Dock = DockStyle.Fill;
+            Padding = new Padding(8, 6, 8, 6);
+            Font = new Font("Segoe UI", 9f);
+
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.Dock = DockStyle.Fill;
+            t.ColumnCount = 1;
+            t.RowCount = 6;
+            for (int i = 0; i < 5; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+            stateLabel = new Label();
+            stateLabel.AutoSize = true;
+            stateLabel.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+            stateLabel.Margin = new Padding(0, 2, 0, 4);
+            t.Controls.Add(stateLabel, 0, 0);
+
+            infoLabel = new Label();
+            infoLabel.AutoSize = true;
+            infoLabel.Font = new Font("Consolas", 9f);
+            t.Controls.Add(infoLabel, 0, 1);
+
+            errorsLink = new LinkLabel();
+            errorsLink.AutoSize = true;
+            errorsLink.Margin = new Padding(0, 4, 0, 0);
+            errorsLink.LinkClicked += delegate { form.ShowErrorsFor(c.Key); };
+            t.Controls.Add(errorsLink, 0, 2);
+
+            noticeLabel = new Label();
+            noticeLabel.AutoSize = true;
+            noticeLabel.MaximumSize = new Size(320, 0);
+            noticeLabel.ForeColor = Color.FromArgb(180, 90, 0);
+            noticeLabel.Margin = new Padding(0, 4, 0, 4);
+            t.Controls.Add(noticeLabel, 0, 3);
+
+            FlowLayoutPanel b1 = new FlowLayoutPanel();
+            b1.AutoSize = true;
+            b1.Dock = DockStyle.Fill;
+            startBtn = Btn(b1, "Start", delegate { form.StartSingle(c); });
+            stopBtn = Btn(b1, "Stop", delegate { form.StopSingle(c, true); });
+            restartBtn = Btn(b1, "Restart", delegate { form.RestartSingle(c); });
+            t.Controls.Add(b1, 0, 4);
+
+            FlowLayoutPanel b2 = new FlowLayoutPanel();
+            b2.AutoSize = true;
+            b2.Dock = DockStyle.Top;
+            Btn(b2, "Today's log", delegate { form.OpenLog(c.Key); });
+            Btn(b2, "Folder", delegate { form.OpenPath(c.BinDir); });
+            t.Controls.Add(b2, 0, 5);
+
+            Controls.Add(t);
+            UpdateView();
+        }
+
+        private static Button Btn(FlowLayoutPanel p, string text, EventHandler click)
+        {
+            Button b = new Button();
+            b.Text = text;
+            b.AutoSize = true;
+            b.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            b.Padding = new Padding(6, 1, 6, 1);
+            b.Click += click;
+            p.Controls.Add(b);
+            return b;
+        }
+
+        public void UpdateView()
+        {
+            ServerState s = c.State;
+            stateLabel.Text = "● " + ServerController.StateText(s);
+            switch (s)
+            {
+                case ServerState.Running: stateLabel.ForeColor = Color.FromArgb(0, 140, 60); break;
+                case ServerState.Starting: case ServerState.Stopping: stateLabel.ForeColor = Color.FromArgb(200, 130, 0); break;
+                case ServerState.NotListening: stateLabel.ForeColor = Color.FromArgb(200, 100, 0); break;
+                case ServerState.Crashed: case ServerState.StartupFailed: stateLabel.ForeColor = Color.Firebrick; break;
+                default: stateLabel.ForeColor = Color.DimGray; break;
+            }
+
+            bool alive = c.IsAlive;
+            if (alive)
+            {
+                TimeSpan up = c.Uptime;
+                infoLabel.Text =
+                    "PID " + c.Proc.Id + "   up " + ((int)up.TotalHours).ToString("00") + ":" + up.Minutes.ToString("00") + ":" + up.Seconds.ToString("00") + "\n" +
+                    "CPU " + c.CpuPercent.ToString("0.0").PadLeft(5) + " %   RAM " + (c.MemoryBytes / (1024 * 1024)) + " MB\n" +
+                    "Port " + c.Port + ": " + (c.PortListening ? "listening" : "not listening");
+            }
+            else
+            {
+                infoLabel.Text = c.LastExitTime != DateTime.MinValue
+                    ? "Last exit " + c.LastExitTime.ToString("HH:mm:ss") + ", code " + c.LastExitCode + "\n\nPort " + c.Port + ": " + (c.PortListening ? "in use by another process!" : "free")
+                    : "\n\nPort " + c.Port + ": " + (c.PortListening ? "in use by another process!" : "free");
+            }
+
+            errorsLink.Text = "Errors since start: " + c.ErrorsSinceStart;
+            errorsLink.LinkColor = c.ErrorsSinceStart > 0 ? Color.Firebrick : Color.FromArgb(0, 102, 204);
+            errorsLink.Visible = alive || c.ErrorsSinceStart > 0;
+
+            List<string> notes = new List<string>();
+            if (c.RestartNeeded) notes.Add("New build since this server started: restart to load it.");
+            if (alive && c.AttachedExternally) notes.Add("Started outside the panel (attached).");
+            if (s == ServerState.StartupFailed) notes.Add("Stopped at a startup error, waiting for a key press. Check the log, then Stop and Start.");
+            if (s == ServerState.Crashed) notes.Add("Exited without being stopped from the panel.");
+            if (c.Key == "Map" && ScriptsOutOfSync) notes.Add("Build scripts differ from Data\\scripts (see Maintenance).");
+            noticeLabel.Text = String.Join("\n", notes.ToArray());
+
+            startBtn.Enabled = !alive;
+            stopBtn.Enabled = alive && s != ServerState.Stopping;
+            restartBtn.Enabled = s != ServerState.Stopping;
+        }
+    }
+}

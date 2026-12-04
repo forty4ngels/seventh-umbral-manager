@@ -1,0 +1,232 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace ServerPanel
+{
+    // Reads and changes the file logger level in a server's NLog.config
+    // (the line  <logger name='*' minlevel='Info' writeTo='file' />  that a rebuild resets).
+    public static class NLogLevel
+    {
+        private static readonly Regex Rx = new Regex(@"(<logger\s+name=['""]\*['""]\s+minlevel=['""])(\w+)(['""]\s+writeTo=['""]file['""])", RegexOptions.Compiled);
+
+        public static string Read(string configPath)
+        {
+            try
+            {
+                if (!File.Exists(configPath)) return null;
+                Match m = Rx.Match(File.ReadAllText(configPath));
+                return m.Success ? m.Groups[2].Value : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        // Changes only the level word; encoding, BOM and line endings are kept byte for byte.
+        public static bool Write(string configPath, string level, out string error)
+        {
+            error = null;
+            try
+            {
+                byte[] raw = File.ReadAllBytes(configPath);
+                bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
+                string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
+                Match m = Rx.Match(text);
+                if (!m.Success) { error = "No <logger name='*' ... writeTo='file'> line found."; return false; }
+                string updated = text.Substring(0, m.Groups[2].Index) + level + text.Substring(m.Groups[2].Index + m.Groups[2].Length);
+                byte[] body = new UTF8Encoding(false).GetBytes(updated);
+                using (FileStream fs = new FileStream(configPath, FileMode.Create, FileAccess.Write))
+                {
+                    if (bom) fs.Write(new byte[] { 0xEF, 0xBB, 0xBF }, 0, 3);
+                    fs.Write(body, 0, body.Length);
+                }
+                return true;
+            }
+            catch (Exception ex) { error = ex.Message; return false; }
+        }
+
+        public static bool AutoReload(string configPath)
+        {
+            try { return Regex.IsMatch(File.ReadAllText(configPath), @"autoReload=['""]true['""]", RegexOptions.IgnoreCase); }
+            catch (Exception) { return false; }
+        }
+    }
+
+    public class ScriptSyncResult
+    {
+        public int SourceFiles;
+        public List<string> Changed = new List<string>();      // differs from the build copy
+        public List<string> Missing = new List<string>();      // not in the build folder
+        public List<string> ExtraInBuild = new List<string>(); // only in the build folder (reported, never deleted)
+        public string Error;
+        public DateTime CheckedAt;
+
+        public bool InSync { get { return Error == null && Changed.Count == 0 && Missing.Count == 0; } }
+
+        public string Describe()
+        {
+            if (Error != null) return Error;
+            if (InSync) return "In sync (" + SourceFiles + " files)";
+            List<string> parts = new List<string>();
+            if (Changed.Count > 0) parts.Add(Changed.Count + " changed");
+            if (Missing.Count > 0) parts.Add(Missing.Count + " missing in build");
+            return String.Join(", ", parts.ToArray());
+        }
+    }
+
+    // Compares Data\scripts with the Map Server's build copy. Unchanged files are not re-read.
+    public class ScriptSync
+    {
+        private class Stamp { public long Len1, Len2; public DateTime T1, T2; public bool Equal; }
+        private readonly Dictionary<string, Stamp> cache = new Dictionary<string, Stamp>(StringComparer.OrdinalIgnoreCase);
+        private readonly object gate = new object();
+
+        public ScriptSyncResult Compare(string src, string dst)
+        {
+            lock (gate)
+            {
+                ScriptSyncResult r = new ScriptSyncResult();
+                r.CheckedAt = DateTime.Now;
+                if (!Directory.Exists(src)) { r.Error = "Scripts folder not found: " + src; return r; }
+                if (!Directory.Exists(dst)) { r.Error = "Build scripts folder not found: " + dst; return r; }
+
+                HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string f in Directory.GetFiles(src, "*", SearchOption.AllDirectories))
+                {
+                    string rel = f.Substring(src.Length).TrimStart('\\', '/');
+                    seen.Add(rel);
+                    r.SourceFiles++;
+                    string other = Path.Combine(dst, rel);
+                    FileInfo a = new FileInfo(f);
+                    FileInfo b = new FileInfo(other);
+                    if (!b.Exists) { r.Missing.Add(rel); continue; }
+
+                    Stamp st;
+                    if (cache.TryGetValue(rel, out st) && st.Len1 == a.Length && st.Len2 == b.Length && st.T1 == a.LastWriteTimeUtc && st.T2 == b.LastWriteTimeUtc)
+                    {
+                        if (!st.Equal) r.Changed.Add(rel);
+                        continue;
+                    }
+                    bool eq = a.Length == b.Length && SameBytes(f, other);
+                    st = new Stamp();
+                    st.Len1 = a.Length; st.Len2 = b.Length; st.T1 = a.LastWriteTimeUtc; st.T2 = b.LastWriteTimeUtc; st.Equal = eq;
+                    cache[rel] = st;
+                    if (!eq) r.Changed.Add(rel);
+                }
+                foreach (string f in Directory.GetFiles(dst, "*", SearchOption.AllDirectories))
+                {
+                    string rel = f.Substring(dst.Length).TrimStart('\\', '/');
+                    if (!seen.Contains(rel)) r.ExtraInBuild.Add(rel);
+                }
+                return r;
+            }
+        }
+
+        private static bool SameBytes(string p1, string p2)
+        {
+            try
+            {
+                byte[] a = File.ReadAllBytes(p1);
+                byte[] b = File.ReadAllBytes(p2);
+                if (a.Length != b.Length) return false;
+                for (int i = 0; i < a.Length; i++)
+                    if (a[i] != b[i]) return false;
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        // Copies changed and missing files from the source to the build folder. Returns the files copied.
+        public List<string> Sync(string src, string dst, out string error)
+        {
+            error = null;
+            List<string> copied = new List<string>();
+            ScriptSyncResult r = Compare(src, dst);
+            if (r.Error != null) { error = r.Error; return copied; }
+            List<string> todo = new List<string>(r.Changed);
+            todo.AddRange(r.Missing);
+            foreach (string rel in todo)
+            {
+                try
+                {
+                    string target = Path.Combine(dst, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    File.Copy(Path.Combine(src, rel), target, true);
+                    copied.Add(rel);
+                }
+                catch (Exception ex) { error = (error == null ? "" : error + "; ") + rel + ": " + ex.Message; }
+            }
+            lock (gate) cache.Clear();
+            return copied;
+        }
+    }
+
+    public static class Net
+    {
+        public static HashSet<int> ListeningPorts()
+        {
+            HashSet<int> ports = new HashSet<int>();
+            try
+            {
+                foreach (IPEndPoint ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())
+                    ports.Add(ep.Port);
+            }
+            catch (Exception) { }
+            return ports;
+        }
+
+        public static bool IsLocal(string host)
+        {
+            return host == "127.0.0.1" || host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "::1";
+        }
+
+        // For a remote database host: a short TCP connect test.
+        public static bool CanConnect(string host, int port, int timeoutMs)
+        {
+            try
+            {
+                using (TcpClient c = new TcpClient())
+                {
+                    IAsyncResult ar = c.BeginConnect(host, port, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(timeoutMs)) return false;
+                    c.EndConnect(ar);
+                    return true;
+                }
+            }
+            catch (Exception) { return false; }
+        }
+    }
+
+    // Looks up the Windows "Application Error" event written when the game client crashes.
+    public static class ClientCrashInfo
+    {
+        private static readonly Regex OffsetRx = new Regex(@"(?:Fault offset|Offset):\s*(0x[0-9a-fA-F]+)", RegexOptions.Compiled);
+
+        public static string FindRecentCrash(string processName, DateTime since)
+        {
+            try
+            {
+                using (EventLog log = new EventLog("Application"))
+                {
+                    int count = log.Entries.Count;
+                    for (int i = count - 1; i >= 0 && i >= count - 400; i--)
+                    {
+                        EventLogEntry e = log.Entries[i];
+                        if (e.TimeGenerated < since) break;
+                        if ((e.InstanceId & 0xFFFF) != 1000) continue;
+                        if (e.Message == null || e.Message.IndexOf(processName + ".exe", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        Match m = OffsetRx.Match(e.Message);
+                        return "crashed at " + e.TimeGenerated.ToString("HH:mm:ss") + (m.Success ? ", fault offset " + m.Groups[1].Value : "");
+                    }
+                }
+            }
+            catch (Exception) { }
+            return null;
+        }
+    }
+}

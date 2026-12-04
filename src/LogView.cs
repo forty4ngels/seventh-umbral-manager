@@ -1,0 +1,381 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Text;
+using System.Windows.Forms;
+
+namespace ServerPanel
+{
+    // One filtered view over the shared LogStore (a tab: All, Map, World, Lobby or Errors).
+    public class LogView : UserControl
+    {
+        private readonly LogStore store;
+        public readonly string SourceFilter;   // null = all servers
+        public readonly bool ErrorsOnly;
+
+        private readonly List<LogEntry> rows = new List<LogEntry>();
+        private readonly ListView list;
+        private readonly TextBox detail;
+        private readonly SplitContainer split;
+        private readonly ToolStripComboBox levelBox;
+        private readonly ToolStripTextBox searchBox;
+        private readonly ToolStripButton showPackets, showPathfinding, showMissing, autoScroll, pause;
+        private readonly ToolStripLabel countLabel;
+        private readonly Timer searchDelay;
+        private bool dirty;
+        private long clearedBeforeSeq;
+
+        private static readonly Font MarkerFont = new Font("Consolas", 9f, FontStyle.Bold);
+        private static readonly Font ListFont = new Font("Consolas", 9f);
+
+        public event Action<int> UnreadErrors; // for tab badges
+
+        public LogView(LogStore store, string sourceFilter, bool errorsOnly)
+        {
+            this.store = store;
+            SourceFilter = sourceFilter;
+            ErrorsOnly = errorsOnly;
+            Dock = DockStyle.Fill;
+
+            ToolStrip bar = new ToolStrip();
+            bar.GripStyle = ToolStripGripStyle.Hidden;
+            bar.Items.Add(new ToolStripLabel("Level"));
+            levelBox = new ToolStripComboBox();
+            levelBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            levelBox.Items.AddRange(new object[] { "Trace", "Debug", "Info", "Warn", "Error" });
+            levelBox.SelectedIndex = errorsOnly ? 3 : 1;
+            levelBox.AutoSize = false;
+            levelBox.Width = 70;
+            levelBox.SelectedIndexChanged += delegate { Rebuild(); };
+            bar.Items.Add(levelBox);
+
+            bar.Items.Add(new ToolStripLabel("Find"));
+            searchBox = new ToolStripTextBox();
+            searchBox.AutoSize = false;
+            searchBox.Width = 220;
+            searchBox.ToolTipText = "Filter: text that must appear in the entry (case-insensitive). Ctrl+F. Esc clears.";
+            searchBox.KeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Escape) { searchBox.Text = ""; e.Handled = true; e.SuppressKeyPress = true; }
+            };
+            bar.Items.Add(searchBox);
+            searchDelay = new Timer();
+            searchDelay.Interval = 250;
+            searchDelay.Tick += delegate { searchDelay.Stop(); Rebuild(); };
+            searchBox.TextChanged += delegate { searchDelay.Stop(); searchDelay.Start(); };
+
+            bar.Items.Add(new ToolStripSeparator());
+            showPackets = Toggle(bar, "Packets", "Show raw packet dumps (Size:0x.. Opcode:0x..)", false);
+            showPathfinding = Toggle(bar, "Pathfinding", "Show the 'Number of pathfinding calls' lines", false);
+            showMissing = Toggle(bar, "Missing scripts", "Show 'Could not find script for actor' lines", false);
+            bar.Items.Add(new ToolStripSeparator());
+            autoScroll = Toggle(bar, "Auto-scroll", "Keep the newest entry in view", true);
+            pause = Toggle(bar, "Pause", "Freeze this view (entries are still collected)", false);
+            showPackets.CheckedChanged += delegate { Rebuild(); };
+            showPathfinding.CheckedChanged += delegate { Rebuild(); };
+            showMissing.CheckedChanged += delegate { Rebuild(); };
+            pause.CheckedChanged += delegate { if (!pause.Checked) Rebuild(); };
+
+            bar.Items.Add(new ToolStripSeparator());
+            ToolStripButton copy = new ToolStripButton("Copy");
+            copy.ToolTipText = "Copy the selected entries (all of them if none is selected)";
+            copy.Click += delegate { CopySelected(); };
+            bar.Items.Add(copy);
+            ToolStripButton copyMarker = new ToolStripButton("Copy since marker");
+            copyMarker.ToolTipText = "Copy everything shown in this view since the last marker";
+            copyMarker.Click += delegate { CopySinceMarker(); };
+            bar.Items.Add(copyMarker);
+            ToolStripButton save = new ToolStripButton("Save...");
+            save.ToolTipText = "Save the entries shown in this view to a text file";
+            save.Click += delegate { SaveView(); };
+            bar.Items.Add(save);
+            ToolStripButton clear = new ToolStripButton("Clear");
+            clear.ToolTipText = "Hide everything currently in this view (the log files are not touched)";
+            clear.Click += delegate { clearedBeforeSeq = store.Entries.Count > 0 ? store.Entries[store.Entries.Count - 1].Seq + 1 : 0; Rebuild(); };
+            bar.Items.Add(clear);
+            countLabel = new ToolStripLabel("");
+            countLabel.Alignment = ToolStripItemAlignment.Right;
+            bar.Items.Add(countLabel);
+
+            list = new ListView();
+            list.Dock = DockStyle.Fill;
+            list.View = View.Details;
+            list.VirtualMode = true;
+            list.FullRowSelect = true;
+            list.HideSelection = false;
+            list.Font = ListFont;
+            list.Columns.Add("Time", 95);
+            list.Columns.Add("Server", 55);
+            list.Columns.Add("Level", 55);
+            list.Columns.Add("Message", 1200);
+            list.RetrieveVirtualItem += OnRetrieve;
+            list.SelectedIndexChanged += delegate { ShowDetail(); };
+            list.VirtualItemsSelectionRangeChanged += delegate { ShowDetail(); };
+            list.KeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.Control && e.KeyCode == Keys.C) { CopySelected(); e.Handled = true; }
+                if (e.Control && e.KeyCode == Keys.A) { SelectAll(); e.Handled = true; }
+            };
+            typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(list, true, null);
+
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Items.Add("Copy", null, delegate { CopySelected(); });
+            menu.Items.Add("Copy since last marker", null, delegate { CopySinceMarker(); });
+            menu.Items.Add("Select all", null, delegate { SelectAll(); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Find entries like this one", null, delegate
+            {
+                LogEntry e = Selected();
+                if (e != null) searchBox.Text = e.Message.Length > 60 ? e.Message.Substring(0, 60) : e.Message;
+            });
+            list.ContextMenuStrip = menu;
+
+            detail = new TextBox();
+            detail.Dock = DockStyle.Fill;
+            detail.Multiline = true;
+            detail.ReadOnly = true;
+            detail.ScrollBars = ScrollBars.Both;
+            detail.WordWrap = false;
+            detail.Font = ListFont;
+            detail.BackColor = Color.FromArgb(250, 250, 250);
+
+            split = new SplitContainer();
+            split.Dock = DockStyle.Fill;
+            split.Orientation = Orientation.Horizontal;
+            split.Panel1.Controls.Add(list);
+            split.Panel2.Controls.Add(detail);
+            split.FixedPanel = FixedPanel.Panel2;
+
+            Controls.Add(split);
+            Controls.Add(bar);
+
+            store.Added += OnAdded;
+            store.Updated += OnUpdated;
+            store.Trimmed += Rebuild;
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            try { split.SplitterDistance = Math.Max(50, split.Height - 130); } catch (Exception) { }
+            Rebuild();
+        }
+
+        private static ToolStripButton Toggle(ToolStrip bar, string text, string tip, bool on)
+        {
+            ToolStripButton b = new ToolStripButton(text);
+            b.CheckOnClick = true;
+            b.Checked = on;
+            b.ToolTipText = tip;
+            bar.Items.Add(b);
+            return b;
+        }
+
+        public void FocusSearch()
+        {
+            searchBox.Focus();
+            searchBox.SelectAll();
+        }
+
+        private LogLevel MinLevel
+        {
+            get { return (LogLevel)Math.Max(0, levelBox.SelectedIndex); }
+        }
+
+        public bool Matches(LogEntry e)
+        {
+            if (e.Seq < clearedBeforeSeq) return false;
+            if (e.Kind == EntryKind.Marker) return true;
+            if (SourceFilter != null && e.Source != SourceFilter) return false;
+            if (ErrorsOnly)
+            {
+                bool bad = e.Level >= LogLevel.Error || e.IsLuaError || (e.Kind == EntryKind.Panel && e.Level >= LogLevel.Warn);
+                if (!bad) return false;
+            }
+            if (e.Kind != EntryKind.Panel && e.Level < MinLevel && !e.IsLuaError) return false;
+            if (e.Kind == EntryKind.Packet && !showPackets.Checked) return false;
+            if (e.Kind == EntryKind.Pathfinding && !showPathfinding.Checked) return false;
+            if (e.Kind == EntryKind.MissingScript && !showMissing.Checked) return false;
+            if (e.IsBlank) return false;
+            string q = searchBox.Text;
+            if (q.Length > 0 && e.SearchText.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) return false;
+            return true;
+        }
+
+        private void OnAdded(LogEntry e)
+        {
+            if (pause.Checked) return;
+            if (Matches(e))
+            {
+                rows.Add(e);
+                dirty = true;
+                if (ErrorsOnly && UnreadErrors != null) UnreadErrors(1);
+            }
+        }
+
+        private void OnUpdated(LogEntry e)
+        {
+            if (pause.Checked) return;
+            // A blank entry becomes an event block once its lines arrive, so it may now match.
+            if (rows.Count > 0 && rows[rows.Count - 1] == e) { dirty = true; return; }
+            if (Matches(e) && (rows.Count == 0 || rows[rows.Count - 1].Seq < e.Seq))
+            {
+                rows.Add(e);
+                dirty = true;
+            }
+        }
+
+        // Called by the form's UI timer so bursts of lines cause one repaint.
+        public void Flush()
+        {
+            if (!dirty) return;
+            dirty = false;
+            list.VirtualListSize = rows.Count;
+            countLabel.Text = rows.Count + " shown";
+            if (autoScroll.Checked && rows.Count > 0 && list.SelectedIndices.Count <= 1)
+            {
+                try { list.EnsureVisible(rows.Count - 1); } catch (Exception) { }
+            }
+            list.Invalidate();
+        }
+
+        public void Rebuild()
+        {
+            rows.Clear();
+            foreach (LogEntry e in store.Entries)
+                if (Matches(e)) rows.Add(e);
+            list.SelectedIndices.Clear();
+            list.VirtualListSize = rows.Count;
+            countLabel.Text = rows.Count + " shown";
+            if (autoScroll.Checked && rows.Count > 0)
+            {
+                try { list.EnsureVisible(rows.Count - 1); } catch (Exception) { }
+            }
+            list.Invalidate();
+            detail.Text = "";
+        }
+
+        private void OnRetrieve(object sender, RetrieveVirtualItemEventArgs ev)
+        {
+            if (ev.ItemIndex < 0 || ev.ItemIndex >= rows.Count)
+            {
+                ev.Item = new ListViewItem(new string[] { "", "", "", "" });
+                return;
+            }
+            LogEntry e = rows[ev.ItemIndex];
+            string summary = e.Summary;
+            if (summary.Length > 2000) summary = summary.Substring(0, 2000);
+            ListViewItem item = new ListViewItem(new string[]
+            {
+                e.Time.ToString("HH:mm:ss.fff"),
+                e.Source,
+                e.Kind == EntryKind.Marker ? "NOTE" : e.Level.ToString().ToUpperInvariant(),
+                summary
+            });
+            Colorize(item, e);
+            ev.Item = item;
+        }
+
+        private static void Colorize(ListViewItem item, LogEntry e)
+        {
+            if (e.Kind == EntryKind.Marker)
+            {
+                item.BackColor = Color.FromArgb(255, 241, 150);
+                item.Font = MarkerFont;
+                return;
+            }
+            if (e.Kind == EntryKind.Panel)
+            {
+                item.ForeColor = e.Level >= LogLevel.Error ? Color.White : Color.FromArgb(20, 60, 140);
+                item.BackColor = e.Level >= LogLevel.Error ? Color.FromArgb(190, 30, 30)
+                               : e.Level == LogLevel.Warn ? Color.FromArgb(255, 226, 190)
+                               : Color.FromArgb(225, 236, 255);
+                return;
+            }
+            if (e.Level >= LogLevel.Error) { item.ForeColor = Color.FromArgb(180, 0, 0); item.BackColor = Color.FromArgb(255, 232, 232); return; }
+            if (e.IsLuaError) { item.ForeColor = Color.FromArgb(150, 0, 150); return; }
+            if (e.Level == LogLevel.Warn) { item.ForeColor = Color.FromArgb(190, 95, 0); return; }
+            if (e.Kind == EntryKind.Event) { item.ForeColor = Color.FromArgb(0, 70, 170); return; }
+            if (e.Kind == EntryKind.Packet || e.Kind == EntryKind.Pathfinding || e.Kind == EntryKind.MissingScript) { item.ForeColor = Color.Gray; return; }
+
+            string m = e.Message;
+            if (m.StartsWith("[combat]")) item.ForeColor = Color.FromArgb(0, 120, 60);
+            else if (m.StartsWith("[zone]")) item.ForeColor = Color.FromArgb(0, 120, 130);
+            else if (m.StartsWith("[refresh]")) item.ForeColor = Color.FromArgb(110, 50, 160);
+            else if (m.IndexOf("has been added to the session list", StringComparison.Ordinal) >= 0) { item.ForeColor = Color.FromArgb(0, 100, 0); item.Font = MarkerFont; }
+            else if (e.Level == LogLevel.Debug || e.Level == LogLevel.Trace) item.ForeColor = Color.FromArgb(90, 90, 90);
+        }
+
+        private LogEntry Selected()
+        {
+            if (list.SelectedIndices.Count == 0) return null;
+            int i = list.SelectedIndices[0];
+            return i < rows.Count ? rows[i] : null;
+        }
+
+        private void ShowDetail()
+        {
+            LogEntry e = Selected();
+            if (e == null) { detail.Text = ""; return; }
+            string text = e.FullText;
+            if (text.Length > 200000) text = text.Substring(0, 200000) + Environment.NewLine + "...";
+            detail.Text = text.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+        }
+
+        private void SelectAll()
+        {
+            list.BeginUpdate();
+            for (int i = 0; i < rows.Count; i++) list.SelectedIndices.Add(i);
+            list.EndUpdate();
+        }
+
+        private static string Join(IEnumerable<LogEntry> entries)
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (LogEntry e in entries)
+                sb.AppendLine(e.FullText);
+            return sb.ToString();
+        }
+
+        private void SetClipboard(string text, string what)
+        {
+            if (text.Length == 0) { MessageBox.Show(this, "Nothing to copy.", "Copy", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            try { Clipboard.SetText(text); }
+            catch (Exception ex) { MessageBox.Show(this, "Could not copy: " + ex.Message, "Copy"); return; }
+            countLabel.Text = what + " copied";
+        }
+
+        private void CopySelected()
+        {
+            List<LogEntry> sel = new List<LogEntry>();
+            if (list.SelectedIndices.Count == 0) sel.AddRange(rows);
+            else foreach (int i in list.SelectedIndices) if (i < rows.Count) sel.Add(rows[i]);
+            SetClipboard(Join(sel), sel.Count + " entries");
+        }
+
+        private void CopySinceMarker()
+        {
+            int start = -1;
+            for (int i = rows.Count - 1; i >= 0; i--)
+                if (rows[i].Kind == EntryKind.Marker) { start = i; break; }
+            if (start < 0)
+            {
+                MessageBox.Show(this, "There is no marker in this view yet. Add one with the Marker box at the top (Ctrl+M).", "Copy since marker", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            SetClipboard(Join(rows.GetRange(start, rows.Count - start)), (rows.Count - start) + " entries");
+        }
+
+        private void SaveView()
+        {
+            using (SaveFileDialog d = new SaveFileDialog())
+            {
+                d.Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*";
+                d.FileName = "log_" + (SourceFilter ?? (ErrorsOnly ? "errors" : "all")) + "_" + DateTime.Now.ToString("yyyy-MM-dd_HHmm") + ".txt";
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                File.WriteAllText(d.FileName, Join(rows));
+            }
+        }
+    }
+}
