@@ -91,6 +91,15 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 - **Toolbar buttons:** phpMyAdmin, the server folder, today's notes, and Settings.
 - **Window:** minimizes to the tray and remembers its size and position. Only one copy of the panel runs at a time.
 
+## Troubleshooting
+
+- **A card says the server is running as administrator.** It was started elevated (for example from Visual Studio run as administrator), so the panel can't watch or stop it. Close it and start it from the panel, or run the panel as administrator too.
+- **A card says Crashed while the server's window is still open.** The Map Server logged an unhandled exception (the FATAL entry in its log) and its console is waiting for Enter. Use Restart.
+- **Startup failed.** The server stopped at a startup error, usually the database: check that MySQL is running and check the server's `.ini` settings, then Stop and Start.
+- **World Server logs "Failed to connect".** It started before the Map Server was listening. Use Start All, or restart World once Map is running.
+- **No logs appear.** Check the server folder (**More > Change server folder...**) and `BuildConfiguration` in Settings. The panel reads `<server>\bin\<BuildConfiguration>\logs\`.
+- **What changed between versions:** see `CHANGELOG.md`.
+
 ## Command line
 
 | Command | What it does |
