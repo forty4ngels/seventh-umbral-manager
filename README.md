@@ -98,7 +98,19 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 - **Startup failed.** The server stopped at a startup error, usually the database: check that MySQL is running and check the server's `.ini` settings, then Stop and Start.
 - **World Server logs "Failed to connect".** It started before the Map Server was listening. Use Start All, or restart World once Map is running.
 - **No logs appear.** Check the server folder (**More > Change server folder...**) and `BuildConfiguration` in Settings. The panel reads `<server>\bin\<BuildConfiguration>\logs\`.
-- **What changed between versions:** see `CHANGELOG.md`.
+
+## Changes
+
+Current version: 1.0.2 (4 December 2026). Every version's changes are in `CHANGELOG.md`.
+
+## Known issues
+
+- **Servers started as administrator can't be watched or stopped** by a panel that is not itself running as administrator (Windows does not allow it). The card says so; this is a limit, not a bug.
+- **A Visual Studio rebuild resets each server's NLog level to Info and leaves the build folder's scripts out of date.** The panel notices and offers the fix (Maintenance box, **Sync now**), but it has to be clicked after every rebuild.
+- **Release builds have no game icon.** The icon is extracted from the player's own `ffxivgame.exe` at build time and is never distributed.
+- **The panel does not check the server's config files.** For example, a `public_address` set only in the Lobby Server's build folder is overwritten by a rebuild; set it in `Data\lobby_config.ini` (see the server's setup guide).
+
+No open bugs are known in the panel itself as of 10 December 2026.
 
 ## Command line
 
