@@ -101,16 +101,16 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 
 ## Changes
 
-Current version: 1.0.2 (4 December 2026). Every version's changes are in `CHANGELOG.md`.
+Current version: 1.0.3 (14 December 2026). Every version's changes are in `CHANGELOG.md`.
 
 ## Known issues
 
 - **Servers started as administrator can't be watched or stopped** by a panel that is not itself running as administrator (Windows does not allow it). The card says so; this is a limit, not a bug.
 - **A Visual Studio rebuild resets each server's NLog level to Info and leaves the build folder's scripts out of date.** The panel notices and offers the fix (Maintenance box, **Sync now**), but it has to be clicked after every rebuild.
 - **Release builds have no game icon.** The icon is extracted from the player's own `ffxivgame.exe` at build time and is never distributed.
-- **The panel does not check the server's config files.** For example, a `public_address` set only in the Lobby Server's build folder is overwritten by a rebuild; set it in `Data\lobby_config.ini` (see the server's setup guide).
+- **The panel checks only one thing in the server's config files.** It warns when `public_address` is set only in the Lobby Server's build folder (a rebuild erases it there; set it in `Data\lobby_config.ini`, see the server's setup guide). Nothing else in the config files is checked.
 
-No open bugs are known in the panel itself as of 10 December 2026.
+No open bugs are known in the panel itself as of 14 December 2026. The two warnings added in 1.0.3 compile and pass the self-test but have not been watched through a real rebuild yet.
 
 ## Command line
 

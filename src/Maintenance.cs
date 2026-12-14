@@ -169,6 +169,67 @@ namespace ServerPanel
         }
     }
 
+    // Checks that need no server running: is a build older than its source, and would a rebuild erase public_address.
+    public static class BuildCheck
+    {
+        // True if a .cs file of this server or of the shared library is newer than the server's exe.
+        public static bool IsStale(Settings s, string key)
+        {
+            try
+            {
+                string exe = s.ExePath(key);
+                if (!File.Exists(exe)) return false;
+                DateTime built = File.GetLastWriteTimeUtc(exe);
+                return NewestSource(s.ServerDir(key)) > built || NewestSource(Path.Combine(s.ServerRoot, "Common Class Lib")) > built;
+            }
+            catch (Exception) { return false; }
+        }
+
+        private static DateTime NewestSource(string dir)
+        {
+            DateTime newest = DateTime.MinValue;
+            if (!Directory.Exists(dir)) return newest;
+            string sep = Path.DirectorySeparatorChar.ToString();
+            foreach (string f in Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories))
+            {
+                string rel = f.Substring(dir.Length);
+                if (rel.IndexOf(sep + "bin" + sep, StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                if (rel.IndexOf(sep + "obj" + sep, StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                DateTime t = File.GetLastWriteTimeUtc(f);
+                if (t > newest) newest = t;
+            }
+            return newest;
+        }
+
+        // True if public_address has a value in the Lobby Server's build folder and none in the Data folder's
+        // lobby_config.ini. A rebuild copies the Data file over the build copy, and players outside the
+        // network then get error 30002 at character select.
+        public static bool PublicAddressOnlyInBuild(Settings s)
+        {
+            try
+            {
+                string data = ReadIniValue(Path.Combine(Path.Combine(s.ServerRoot, "Data"), "lobby_config.ini"), "public_address");
+                string build = ReadIniValue(Path.Combine(s.BinDir("Lobby"), "lobby_config.ini"), "public_address");
+                return !String.IsNullOrEmpty(build) && String.IsNullOrEmpty(data);
+            }
+            catch (Exception) { return false; }
+        }
+
+        private static string ReadIniValue(string path, string key)
+        {
+            if (!File.Exists(path)) return null;
+            foreach (string line in File.ReadAllLines(path))
+            {
+                string t = line.Trim();
+                if (t.StartsWith(";") || t.StartsWith("#")) continue;
+                int eq = t.IndexOf('=');
+                if (eq > 0 && t.Substring(0, eq).Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
+                    return t.Substring(eq + 1).Trim();
+            }
+            return null;
+        }
+    }
+
     public static class Net
     {
         public static HashSet<int> ListeningPorts()

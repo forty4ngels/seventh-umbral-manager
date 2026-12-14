@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3 (2026-12-14)
+
+- A server card now says when its source code is newer than its build ("rebuild in Visual Studio"). The check before the Map Server starts warns about this too, before it offers to copy scripts: newer scripts can call code that an old build does not have.
+- The Lobby card warns when `public_address` is set only in the Lobby Server's build folder. A rebuild erases it there (error 30002 for players outside the network); it belongs in `Data\lobby_config.ini`.
+
 ## 1.0.2 (2026-12-04)
 
 - With `ConsoleWindow` set to Hidden, Stop now closes the server's console window as Windows would, instead of always killing the server after 3 seconds. This lets the server write its last log lines. (Enceladeum)

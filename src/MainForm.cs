@@ -593,11 +593,20 @@ namespace ServerPanel
             if (scriptCheckRunning && !force) return;
             scriptCheckRunning = true;
             string src = settings.ScriptsSourceDir(), dst = settings.ScriptsBuildDir();
-            Task.Run(() => scriptSync.Compare(src, dst)).ContinueWith(t =>
+            Settings snapshot = settings;
+            Task.Run(() =>
+            {
+                ScriptSyncResult scripts = scriptSync.Compare(src, dst);
+                Dictionary<string, bool> stale = new Dictionary<string, bool>();
+                foreach (string k in Keys3) stale[k] = BuildCheck.IsStale(snapshot, k);
+                return Tuple.Create(scripts, stale, BuildCheck.PublicAddressOnlyInBuild(snapshot));
+            }).ContinueWith(t =>
             {
                 scriptCheckRunning = false;
                 if (IsDisposed || t.IsFaulted) return;
-                lastScripts = t.Result;
+                lastScripts = t.Result.Item1;
+                foreach (string k in Keys3) cards[k].BuildStale = t.Result.Item2[k];
+                cards["Lobby"].PublicAddressAtRisk = t.Result.Item3;
                 UpdateScriptsLabel();
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
@@ -781,6 +790,11 @@ namespace ServerPanel
                 foreach (string f in s.Changed.Concat(s.Missing).Take(12)) sb.AppendLine("  " + f);
                 if (s.Changed.Count + s.Missing.Count > 12) sb.AppendLine("  ...");
                 sb.AppendLine();
+                if (BuildCheck.IsStale(settings, "Map"))
+                {
+                    sb.AppendLine("The Map Server build is older than its source code. Rebuild it first: newer scripts can call code that the old build does not have.");
+                    sb.AppendLine();
+                }
                 sb.Append("Copy them from Data\\scripts before starting?");
                 DialogResult r = MessageBox.Show(this, sb.ToString(), "Scripts out of sync", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (r == DialogResult.Cancel) return false;
@@ -1256,6 +1270,8 @@ namespace ServerPanel
         private readonly LinkLabel errorsLink;
         private readonly Button startBtn, stopBtn, restartBtn;
         public bool ScriptsOutOfSync;
+        public bool BuildStale;
+        public bool PublicAddressAtRisk;
 
         public ServerCard(MainForm form, ServerController c)
         {
@@ -1363,6 +1379,8 @@ namespace ServerPanel
 
             List<string> notes = new List<string>();
             if (c.RestartNeeded) notes.Add("New build since this server started: restart to load it.");
+            if (BuildStale) notes.Add("Source code is newer than this build: rebuild in Visual Studio.");
+            if (PublicAddressAtRisk) notes.Add("public_address is set only in the build folder and a rebuild erases it: set it in the Data folder's lobby_config.ini.");
             if (alive && c.AttachedExternally) notes.Add("Started outside the panel (attached).");
             if (s == ServerState.StartupFailed) notes.Add("Stopped at a startup error, waiting for a key press. Check the log, then Stop and Start.");
             if (s == ServerState.Crashed) notes.Add(alive ? "Crashed: its console is waiting for Enter. Use Restart." : "Exited without being stopped from the panel.");
