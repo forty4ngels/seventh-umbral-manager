@@ -27,6 +27,28 @@ if not exist assets\icon.ico (
   )
 )
 echo Built bin\ServerPanel.exe
+
+rem The installer, if Inno Setup 6 is installed (for all users, or for this user only). It installs its own
+rem copy of the panel, obj\installer\ServerPanel.exe, built with the panel's drawn icon and never the game's,
+rem so no Square Enix file goes into it. The panel draws that icon and the wizard's pictures into obj\.
+set ISCC=
+if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+if exist "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
+if not defined ISCC goto noinstaller
+if not exist obj\installer mkdir obj\installer
+if exist obj\panel.ico del obj\panel.ico
+start "" /wait bin\ServerPanel.exe --makeart obj
+if not exist obj\panel.ico goto failed
+"%CSC%" /nologo /target:winexe /optimize+ /out:obj\installer\ServerPanel.exe /win32icon:obj\panel.ico ^
+  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Xml.dll ^
+  src\*.cs || goto failed
+"%ISCC%" /Q installer\ServerPanel.iss || goto failed
+echo Built the installer in dist (ServerPanelSetup-*.exe)
+exit /b 0
+
+:noinstaller
+echo Inno Setup 6 was not found, so the installer was not built (the panel itself is fine).
 exit /b 0
 
 :compile

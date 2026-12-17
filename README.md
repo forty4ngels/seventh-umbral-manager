@@ -16,7 +16,11 @@ A Windows control panel for a Project Meteor (FINAL FANTASY XIV 1.0) private ser
 1. Download `ServerPanel-<version>.zip` from the Releases page and unzip it anywhere, for example `C:\Tools\ServerPanel`.
 2. Run `ServerPanel.exe`. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
 
-### Option 2: build it yourself
+### Option 2: run the installer
+
+From version 1.1.0 (branch `installer`), run `ServerPanelSetup-<version>.exe` from the Releases page. It adds a Start Menu shortcut and an uninstaller; see The installer below. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
+
+### Option 3: build it yourself
 
 No Visual Studio is needed:
 
@@ -25,6 +29,18 @@ build.bat
 ```
 
 This creates `bin\ServerPanel.exe`. You can also open `ServerPanel.csproj` in Visual Studio.
+
+If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed (free; `winget install JRSoftware.InnoSetup`), `build.bat` also builds the installer, `dist\ServerPanelSetup-<version>.exe`, from `installer\ServerPanel.iss`. For it, the panel draws its own icon and the installer's pictures into `obj\`, and a second copy of the panel is built with that icon in `obj\installer\`. The game's icon never goes into the installer. Without Inno Setup the installer step is skipped and the panel is built as usual.
+
+### The installer
+
+`ServerPanelSetup-<version>.exe` installs the panel for your Windows user only, into `%LOCALAPPDATA%\Programs\FFXIV 1.0 Server Panel`, without an administrator prompt. It is per-user only because the panel keeps its settings and marker notes next to its exe, and a Program Files folder can't be written to. It adds a Start Menu shortcut called "FFXIV 1.0 Server Panel", optionally a desktop shortcut, and an entry under **Settings > Apps** to uninstall it. Running a newer installer updates the installation in place. If the panel is open, setup offers to close it; the servers keep running.
+
+The installer's shortcuts are named "FFXIV 1.0 Server Panel" so they never replace the "FFXIV Server Panel" shortcuts made from the panel's **More** menu, which may point at a copy you built yourself.
+
+Uninstalling removes the panel and its shortcuts. Your settings (`ServerPanel.settings.xml`) and marker notes (`notes\`) stay in the install folder, so a reinstall remembers them; delete the folder by hand to remove them too.
+
+On first start an installed panel won't find a server checkout beside it, so it asks you to choose the server folder.
 
 ## First run
 
@@ -44,6 +60,7 @@ The panel uses the FFXIV 1.0 client's icon, but it never includes that icon itse
 - **At run time,** the window and tray use the game's icon when the panel can find the client. It checks `GameClientPath` in Settings, then a running client, then installed programs, then the usual install folders. Once the client has been seen running, its path is remembered.
 - **When you build with `build.bat`,** the icon is also built into the exe, so Explorer and the taskbar show it. `build.bat` finds the client the same way, or you can name it: `build.bat "C:\...\FINAL FANTASY XIV\ffxivgame.exe"`. The extracted copy goes to `assets\icon.ico`, which is never committed.
 - **Shortcuts made from the panel** use the game's icon even when the exe has no icon built in.
+- **The installer and the copy it installs** use the panel's own icon instead: the red moon on a dark rounded square with a gold rim and three gold lights, drawn by the panel during the build, like Calamity Launcher's. The installed panel's window still switches to the game's icon once it finds the client. From 1.1.0 (branch `installer`), any build that has neither icon (a release zip on a PC without the game) shows this drawn icon in its window instead of the blank Windows one.
 
 ## The look
 
@@ -113,10 +130,11 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 
 ## Changes
 
-Current version: 1.1.0 (17 December 2026, branch `visual-rework`, not yet merged into `main`), a new look with no change to what the panel does; see The look. The released version on `main` is 1.0.3 (14 December 2026). Every version's changes are in `CHANGELOG.md`.
+Current version: 1.1.0 (17 December 2026, branch `visual-rework`, not yet merged into `main`), a new look with no change to what the panel does; see The look. The branch `installer`, built on `visual-rework`, adds the installer (see The installer). The released version on `main` is 1.0.3 (14 December 2026). Every version's changes are in `CHANGELOG.md`.
 
 ## Known issues
 
+- **The installer is not code-signed,** so Windows SmartScreen may warn about an unknown publisher when you run it. Choose **More info** and then **Run anyway**. Only a code-signing certificate removes this warning.
 - **Some parts stay in the light Windows style (1.1.0):** message boxes, tooltips, the folder and file pickers, and the drop-down list of the Level box. On Windows 10 before version 2004 the title bar stays light too, and before version 1809 the scroll bars do.
 - **Servers started as administrator can't be watched or stopped** by a panel that is not itself running as administrator (Windows does not allow it). The card says so; this is a limit, not a bug.
 - **A Visual Studio rebuild resets each server's NLog level to Info and leaves the build folder's scripts out of date.** The panel notices and offers the fix (Maintenance box, **Sync now**), but it has to be clicked after every rebuild.
@@ -137,7 +155,8 @@ No open bugs are known in the panel itself as of 14 December 2026. The two warni
 
 1. Change the version in `src\AssemblyInfo.cs`.
 2. Run `release.bat`. It builds `dist\ServerPanel-<version>.zip` containing `ServerPanel.exe`, `README.md` and `LICENSE`. The release exe is built without the game icon.
-3. Attach the zip to a GitHub release. `dist\` isn't committed.
+3. Run `build.bat` with Inno Setup 6 installed to build `dist\ServerPanelSetup-<version>.exe` (see The installer).
+4. Attach the zip and the installer to a GitHub release. `dist\` isn't committed.
 
 ## Licence
 

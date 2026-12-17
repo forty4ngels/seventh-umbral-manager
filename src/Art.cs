@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.IO;
 using System.Windows.Forms;
 
 namespace ServerPanel
@@ -169,6 +171,166 @@ namespace ServerPanel
             path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
             path.CloseFigure();
             return path;
+        }
+
+        // ------------------------------------------------------------------ icon and installer pictures
+
+        // The panel's own icon at one size: the red moon on a dark rounded square with a gold rim, like Calamity
+        // Launcher's, with three small gold lights below the moon for the three servers. Used where the game's
+        // icon must not go: the installer and the copy of the panel it installs.
+        public static Bitmap DrawIcon(int size)
+        {
+            Bitmap bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+                float inset = size * 0.04f;
+                RectangleF square = new RectangleF(inset, inset, size - 2 * inset, size - 2 * inset);
+                using (GraphicsPath rounded = RoundedRectangle(square, size * 0.2f))
+                {
+                    using (LinearGradientBrush back = new LinearGradientBrush(square, Color.FromArgb(14, 18, 32), Color.FromArgb(30, 38, 62), LinearGradientMode.Vertical))
+                        g.FillPath(back, rounded);
+                    Region old = g.Clip;
+                    g.SetClip(rounded, CombineMode.Intersect);
+                    DrawMoon(g, new PointF(size * 0.5f, size * 0.42f), size * 0.25f);
+                    if (size >= 24)
+                    {
+                        float dot = size * 0.085f, gap = size * 0.07f;
+                        float y = size * 0.78f;
+                        float x = size * 0.5f - (3 * dot + 2 * gap) / 2f;
+                        using (SolidBrush light = new SolidBrush(Theme.GoldLight))
+                            for (int i = 0; i < 3; i++) g.FillEllipse(light, x + i * (dot + gap), y - dot / 2, dot, dot);
+                    }
+                    g.Clip = old;
+                    using (Pen rim = new Pen(Theme.Gold, Math.Max(1f, size / 20f)))
+                        g.DrawPath(rim, rounded);
+                }
+            }
+            return bitmap;
+        }
+
+        // The icon as .ico file bytes (PNG images at 16 to 256 pixels).
+        public static byte[] IconBytes()
+        {
+            int[] sizes = { 16, 20, 24, 32, 40, 48, 64, 256 };
+            List<byte[]> images = new List<byte[]>();
+            foreach (int size in sizes)
+            {
+                using (Bitmap bitmap = DrawIcon(size))
+                using (MemoryStream png = new MemoryStream())
+                {
+                    bitmap.Save(png, ImageFormat.Png);
+                    images.Add(png.ToArray());
+                }
+            }
+            using (MemoryStream ms = new MemoryStream())
+            using (BinaryWriter writer = new BinaryWriter(ms))
+            {
+                writer.Write((ushort)0);
+                writer.Write((ushort)1);
+                writer.Write((ushort)sizes.Length);
+                int offset = 6 + 16 * sizes.Length;
+                for (int i = 0; i < sizes.Length; i++)
+                {
+                    writer.Write((byte)(sizes[i] >= 256 ? 0 : sizes[i]));
+                    writer.Write((byte)(sizes[i] >= 256 ? 0 : sizes[i]));
+                    writer.Write((byte)0);
+                    writer.Write((byte)0);
+                    writer.Write((ushort)1);
+                    writer.Write((ushort)32);
+                    writer.Write(images[i].Length);
+                    writer.Write(offset);
+                    offset += images[i].Length;
+                }
+                foreach (byte[] image in images) writer.Write(image);
+                writer.Flush();
+                return ms.ToArray();
+            }
+        }
+
+        // The panel's own icon as an Icon, for the window when neither a built-in icon nor the game's is found.
+        public static Icon PanelIcon()
+        {
+            try { return new Icon(new MemoryStream(IconBytes())); }
+            catch (Exception) { return null; }
+        }
+
+        // Writes what the installer build needs into a folder: panel.ico, and the wizard's pictures
+        // (wizard-NNN.bmp for the side panel, wizard-small-NNN.bmp for the corner) at 100% and 200%.
+        // Used by build.bat, so no image file is kept in the repository.
+        public static void WriteBuildArt(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "panel.ico"), IconBytes());
+            foreach (int percent in new[] { 100, 200 })
+            {
+                float k = percent / 100f;
+                using (Bitmap side = DrawWizardSide((int)(164 * k), (int)(314 * k)))
+                    side.Save(Path.Combine(folder, "wizard-" + percent + ".bmp"), ImageFormat.Bmp);
+                using (Bitmap small = DrawWizardSmall((int)(55 * k)))
+                    small.Save(Path.Combine(folder, "wizard-small-" + percent + ".bmp"), ImageFormat.Bmp);
+            }
+        }
+
+        // The tall picture on the installer's first and last pages: sky, moon and the wordmark.
+        public static Bitmap DrawWizardSide(int width, int height)
+        {
+            Bitmap bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+            float k = width / 164f;
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                Rectangle area = new Rectangle(0, 0, width, height);
+                DrawSky(g, area);
+                PointF centre = new PointF(width * 0.5f, height * 0.3f);
+                DrawMoon(g, centre, 44 * k);
+                PointF head = new PointF(width * 0.2f, height * 0.5f);
+                DrawMeteor(g, head, new PointF(head.X + 46 * k, head.Y - 20 * k), 0.8f * k);
+
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                FontFamily serif = Serif();
+                Color light = Color.FromArgb(246, 234, 200);
+                Color deep = Color.FromArgb(196, 160, 82);
+                DrawCentred(g, "SERVER", serif, 22 * k, 2.5f * k, width, height * 0.62f + 2 * k, light, deep);
+                DrawCentred(g, "PANEL", serif, 12 * k, 6 * k, width, height * 0.62f + 32 * k, Theme.GoldLight, Theme.Gold);
+
+                RectangleF badge = new RectangleF((width - 38 * k) / 2f, height * 0.62f + 56 * k, 38 * k, 22 * k);
+                using (GraphicsPath frame = RoundedRectangle(badge, 3 * k))
+                using (Pen pen = new Pen(Theme.Gold, 1.2f * k))
+                    g.DrawPath(pen, frame);
+                using (Font badgeFont = new Font(serif, 13 * k, FontStyle.Regular, GraphicsUnit.Pixel))
+                using (SolidBrush text = new SolidBrush(light))
+                using (StringFormat centred = new StringFormat())
+                {
+                    centred.Alignment = StringAlignment.Center;
+                    centred.LineAlignment = StringAlignment.Center;
+                    g.DrawString("1.0", badgeFont, text, badge, centred);
+                }
+            }
+            return bitmap;
+        }
+
+        private static void DrawCentred(Graphics g, string text, FontFamily family, float emSize, float spacing, int width, float y, Color top, Color bottom)
+        {
+            float advance;
+            using (GraphicsPath probe = SpacedTextPath(g, text, family, FontStyle.Regular, emSize, PointF.Empty, spacing, out advance))
+            {
+                RectangleF bounds = probe.GetBounds();
+                DrawSpacedText(g, text, family, emSize, new PointF((width - bounds.Width) / 2f - bounds.X, y), spacing, top, bottom);
+            }
+        }
+
+        // The small picture in the corner of the installer's inner pages: the icon on white.
+        public static Bitmap DrawWizardSmall(int size)
+        {
+            Bitmap bitmap = new Bitmap(size, size, PixelFormat.Format24bppRgb);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            using (Bitmap icon = DrawIcon(size))
+            {
+                g.Clear(Color.White);
+                g.DrawImage(icon, 0, 0, size, size);
+            }
+            return bitmap;
         }
     }
 

@@ -109,12 +109,13 @@ namespace ServerPanel
 
         private bool hasGameIcon;
 
-        // The icon built into the exe, else the installed game client's, else the default.
+        // The icon built into the exe, else the installed game client's, else the panel's own drawn icon.
+        // hasGameIcon stays false for the drawn one, so a game client seen later still supplies its icon.
         private Icon LoadAppIcon()
         {
             Icon i = GameClient.LoadPanelIcon(settings);
             hasGameIcon = i != null;
-            return i ?? SystemIcons.Application;
+            return i ?? Art.PanelIcon() ?? SystemIcons.Application;
         }
 
         // A running client tells us where the game is: remember it, and use its icon if we had none.

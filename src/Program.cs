@@ -23,6 +23,13 @@ namespace ServerPanel
                 return SelfTest.Run(settings, args.Length > 1 ? args[1] : Path.Combine(baseDir, "selftest.txt"));
             if (mode == "--extract-icon")
                 return ExtractIcon(settings, args);
+            if (mode == "--makeart" && args.Length > 1)
+            {
+                // Used by build.bat: the installer's icon and pictures are drawn by the panel itself,
+                // so no image file is kept in the repository and no game file goes into the installer.
+                Art.WriteBuildArt(args[1]);
+                return 0;
+            }
 
             bool smoke = mode == "--smoke";
             string smokeReport = args.Length > 1 ? args[1] : Path.Combine(baseDir, "smoketest.txt");
