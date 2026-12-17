@@ -157,7 +157,8 @@ No open bugs are known in the panel itself as of 17 December 2026. The two warni
 1. Change the version in `src\AssemblyInfo.cs`.
 2. Run `release.bat`. It builds `dist\ServerPanel-<version>.zip` containing `ServerPanel.exe`, `README.md` and `LICENSE`. The release exe is built without the game icon.
 3. Run `build.bat` with Inno Setup 6 installed to build `dist\ServerPanelSetup-<version>.exe` (see The installer).
-4. Attach the zip and the installer to a GitHub release. `dist\` isn't committed.
+4. Tag the release commit `v<version>` (for example `v1.1.0`), the same scheme as Calamity Launcher; every version from `v1.0.0` is tagged. Push the tag.
+5. Make a GitHub release on that tag and attach the zip and the installer. `dist\` isn't committed.
 
 ## Licence
 
