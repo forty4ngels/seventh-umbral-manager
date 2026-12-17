@@ -332,6 +332,107 @@ namespace ServerPanel
             }
             return bitmap;
         }
+
+        // The README's banner (docs\banner.png): the panel's own icon, the wordmark with its 1.0 badge,
+        // a lit light for each server, and the sky with the moon and falling star, 1280 x 320 with
+        // transparent rounded corners. Written by ServerPanel.exe --makebanner <file>; draw it again
+        // after a change to the palette, the icon or the wordmark.
+        public static void WriteReadmeBanner(string file)
+        {
+            using (Bitmap bitmap = DrawReadmeBanner())
+                bitmap.Save(file, ImageFormat.Png);
+        }
+
+        public static Bitmap DrawReadmeBanner()
+        {
+            int W = 1280, H = 320;
+            Bitmap bitmap = new Bitmap(W, H, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.Clear(Color.Transparent);
+                RectangleF frame = new RectangleF(1, 1, W - 2, H - 2);
+                using (GraphicsPath rounded = RoundedRectangle(frame, 22))
+                {
+                    g.SetClip(rounded);
+                    DrawSky(g, new Rectangle(0, 0, W, H));
+                    PointF centre = new PointF(W - 150, 128);
+                    DrawMoon(g, centre, 76);
+                    PointF head = new PointF(centre.X - 250, centre.Y + 50);
+                    DrawMeteor(g, head, new PointF(head.X + 210, head.Y - 92), 1.9f);
+
+                    // The icon at the left, on a soft gold glow.
+                    FillGlow(g, new PointF(150, 160), 150, Color.FromArgb(55, Theme.GoldLight));
+                    using (Bitmap icon = DrawIcon(184))
+                        g.DrawImage(icon, 58, 68, 184, 184);
+
+                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    FontFamily serif = Serif();
+                    Color light = Color.FromArgb(246, 234, 200);
+                    Color deep = Color.FromArgb(196, 160, 82);
+                    float left = 286;
+                    float width = DrawSpacedText(g, "SERVER PANEL", serif, 62, new PointF(left, 72), 7, light, deep);
+
+                    RectangleF badge = new RectangleF(left + width + 22, 96, 72, 40);
+                    using (GraphicsPath box = RoundedRectangle(badge, 6))
+                    using (SolidBrush fill = new SolidBrush(Color.FromArgb(120, 10, 12, 20)))
+                    using (Pen pen = new Pen(Theme.Gold, 2.2f))
+                    {
+                        g.FillPath(fill, box);
+                        g.DrawPath(pen, box);
+                    }
+                    using (Font badgeFont = new Font(serif, 26, FontStyle.Regular, GraphicsUnit.Pixel))
+                    using (SolidBrush text = new SolidBrush(light))
+                    using (StringFormat centred = new StringFormat())
+                    {
+                        centred.Alignment = StringAlignment.Center;
+                        centred.LineAlignment = StringAlignment.Center;
+                        g.DrawString("1.0", badgeFont, text, badge, centred);
+                    }
+
+                    // A lit light for each server, as in the window's banner.
+                    using (Font label = new Font(serif, 21, FontStyle.Bold, GraphicsUnit.Pixel))
+                    {
+                        float x = left + 4, y = 170, dot = 15;
+                        foreach (string name in new[] { "LOBBY", "WORLD", "MAP" })
+                        {
+                            FillGlow(g, new PointF(x + dot / 2, y), dot * 1.4f, Color.FromArgb(110, Theme.Good));
+                            using (SolidBrush b = new SolidBrush(Theme.Good))
+                                g.FillEllipse(b, x, y - dot / 2, dot, dot);
+                            x += dot + 11;
+                            SizeF size = g.MeasureString(name, label);
+                            using (SolidBrush t = new SolidBrush(Theme.Text))
+                                g.DrawString(name, label, t, x, y - size.Height / 2);
+                            x += size.Width + 30;
+                        }
+                    }
+
+                    FadingRule(g, new RectangleF(left, 208, W - left - 120, 2));
+                    using (Font small = new Font("Segoe UI", 21, FontStyle.Regular, GraphicsUnit.Pixel))
+                    using (SolidBrush muted = new SolidBrush(Theme.Caption))
+                        g.DrawString("for Project Meteor \u00B7 FINAL FANTASY XIV 1.23b private servers", small, muted, left, 222);
+
+                    g.ResetClip();
+                    using (Pen rim = new Pen(Color.FromArgb(150, Theme.Gold), 2f))
+                        g.DrawPath(rim, rounded);
+                }
+            }
+            return bitmap;
+        }
+
+        // A gold rule that fades out at both ends.
+        private static void FadingRule(Graphics g, RectangleF rule)
+        {
+            using (LinearGradientBrush brush = new LinearGradientBrush(rule, Color.Transparent, Color.Transparent, LinearGradientMode.Horizontal))
+            {
+                ColorBlend blend = new ColorBlend();
+                blend.Colors = new[] { Color.FromArgb(0, Theme.Gold), Theme.Gold, Theme.Gold, Color.FromArgb(0, Theme.Gold) };
+                blend.Positions = new[] { 0f, 0.06f, 0.55f, 1f };
+                brush.InterpolationColors = blend;
+                g.FillRectangle(brush, rule);
+            }
+        }
     }
 
     // The strip across the top of the main window: night sky, the "Server Panel" wordmark with a 1.0 badge,

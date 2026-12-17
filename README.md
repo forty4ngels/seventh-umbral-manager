@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/banner.png" alt="FFXIV 1.0 Server Panel" width="100%"></p>
+
 # FFXIV 1.0 Server Panel
 
 A Windows control panel for a Project Meteor (FINAL FANTASY XIV 1.0) private server. It starts and stops the Lobby, World and Map servers, shows all three logs live in one window, and handles the routine steps after you rebuild the server.
@@ -63,6 +65,8 @@ The panel uses the FFXIV 1.0 client's icon, but it never includes that icon itse
 - **The installer and the copy it installs** use the panel's own icon instead: the red moon on a dark rounded square with a gold rim and three gold lights, drawn by the panel during the build, like Calamity Launcher's. The installed panel's window still switches to the game's icon once it finds the client. From 1.1.0, any build that has neither icon (a release zip on a PC without the game) shows this drawn icon in its window instead of the blank Windows one.
 
 ## The look
+
+The banner at the top of this README (`docs\banner.png`) is drawn by the panel too, from the same artwork: run `ServerPanel.exe --makebanner docs\banner.png` to draw it again after a change to the colours, the icon or the wordmark. It's the one picture kept in the repository; it uses the panel's own icon, never the game's.
 
 From 1.1.0 the panel uses the same dark look as Calamity Launcher, the project's client launcher, so the two read as one set:
 

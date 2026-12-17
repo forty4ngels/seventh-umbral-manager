@@ -30,6 +30,12 @@ namespace ServerPanel
                 Art.WriteBuildArt(args[1]);
                 return 0;
             }
+            if (mode == "--makebanner" && args.Length > 1)
+            {
+                // Draws the README's banner (docs\banner.png) with the panel's own artwork.
+                Art.WriteReadmeBanner(args[1]);
+                return 0;
+            }
 
             bool smoke = mode == "--smoke";
             string smokeReport = args.Length > 1 ? args[1] : Path.Combine(baseDir, "smoketest.txt");
