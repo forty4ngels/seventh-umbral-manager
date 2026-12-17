@@ -45,6 +45,18 @@ The panel uses the FFXIV 1.0 client's icon, but it never includes that icon itse
 - **When you build with `build.bat`,** the icon is also built into the exe, so Explorer and the taskbar show it. `build.bat` finds the client the same way, or you can name it: `build.bat "C:\...\FINAL FANTASY XIV\ffxivgame.exe"`. The extracted copy goes to `assets\icon.ico`, which is never committed.
 - **Shortcuts made from the panel** use the game's icon even when the exe has no icon built in.
 
+## The look
+
+From 1.1.0 (branch `visual-rework`) the panel uses the same dark look as Calamity Launcher, the project's client launcher, so the two read as one set:
+
+- dark navy windows with gold accents, and a dark title bar on Windows 10 (version 2004 or later) and Windows 11;
+- a slim banner across the top: a night sky with the red moon and a falling star, the "Server Panel" wordmark with a 1.0 badge, and a light for each server (green running, gold starting or stopping, amber not listening, red crashed, grey stopped);
+- a gold **Start All** button, the one gold button in the window; every other button has the same rounded shape, soft highlight and inner rim in dark slate, lighter under the mouse and darker when pressed (the Save button in Settings has a gold edge);
+- the server and Maintenance boxes as dark cards with serif gold titles;
+- log views with a dark background, colours chosen to read on it, drawn tabs (an Errors tab with unread errors shows in red), and dark scroll bars on Windows 10 (version 1809 or later) and Windows 11.
+
+All of it is drawn in code. Nothing comes from the game except the window icon, which is still read from your own `ffxivgame.exe` (see The icon).
+
 ## Features
 
 ### Servers
@@ -88,7 +100,7 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 - **Player activity:** logins, plus lobby character create, delete and select.
 - **Game client watch:** shows whether the client is running. When it closes, the panel checks the Windows Application log and reports a crash with its time and fault offset.
 - **Status bar:** MySQL, game client and script sync.
-- **Toolbar buttons:** phpMyAdmin, the server folder, today's notes, and Settings.
+- **Command bar buttons** (right side): phpMyAdmin, the server folder, today's notes, Settings, and **More** (change the server folder, create shortcuts, the panel's folder, About).
 - **Window:** minimizes to the tray and remembers its size and position. Only one copy of the panel runs at a time.
 
 ## Troubleshooting
@@ -101,10 +113,11 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 
 ## Changes
 
-Current version: 1.0.3 (14 December 2026). Every version's changes are in `CHANGELOG.md`.
+Current version: 1.1.0 (17 December 2026, branch `visual-rework`, not yet merged into `main`), a new look with no change to what the panel does; see The look. The released version on `main` is 1.0.3 (14 December 2026). Every version's changes are in `CHANGELOG.md`.
 
 ## Known issues
 
+- **Some parts stay in the light Windows style (1.1.0):** message boxes, tooltips, the folder and file pickers, and the drop-down list of the Level box. On Windows 10 before version 2004 the title bar stays light too, and before version 1809 the scroll bars do.
 - **Servers started as administrator can't be watched or stopped** by a panel that is not itself running as administrator (Windows does not allow it). The card says so; this is a limit, not a bug.
 - **A Visual Studio rebuild resets each server's NLog level to Info and leaves the build folder's scripts out of date.** The panel notices and offers the fix (Maintenance box, **Sync now**), but it has to be clicked after every rebuild.
 - **Release builds have no game icon.** The icon is extracted from the player's own `ffxivgame.exe` at build time and is never distributed.

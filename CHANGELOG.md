@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0 (2026-12-17, branch `visual-rework`)
+
+A new look, matching Calamity Launcher. Nothing about starting, stopping or watching the servers changed.
+
+- Dark theme throughout: the main window, the Settings window and the script details window, menus, the tray menu, the status bar, and a dark title bar on Windows 10 (version 2004 or later) and Windows 11.
+- A banner across the top: night sky, red moon and falling star, the "Server Panel" wordmark with a 1.0 badge, the caption "FINAL FANTASY XIV 1.0 · Seventh Umbral Servers · version", and a light for each server that follows its state. All drawn in code; no game artwork.
+- The tool bar is now a command bar: a drawn gold **Start All** button with a play triangle, dark Stop All and Restart All buttons, the marker box, and the other commands at the right (**More** opens the rest).
+- Every other button is drawn the same way as **Start All** (rounded, with a soft highlight along the top and a light inner rim) in the theme's dark slate. It lightens under the mouse, darkens and shifts when pressed, dims when disabled, and shows a dotted gold outline when reached with the Tab key. Save in the Settings window has a gold edge and gold lettering.
+- Server and Maintenance boxes are drawn as dark cards with serif gold titles; each server's port moved to the right of its title. In Maintenance, each server's log level and its button now wrap together.
+- Log views: dark background with colours chosen to read on it, a drawn column header, drawn tabs (the Errors tab turns red while it has unread errors), and dark scroll bars on Windows 10 (version 1809 or later) and Windows 11. The last column fills the width of the view.
+- Tested: builds with no warnings; the self-test passes; the main window checked in screenshots with all servers stopped. Not yet checked by eye: the buttons' hover and pressed looks, running and crashed servers, the Settings and script details windows, menus, and a marker in the log.
+
 ## 1.0.3 (2026-12-14)
 
 - A server card now says when its source code is newer than its build ("rebuild in Visual Studio"). The check before the Map Server starts warns about this too, before it offers to copy scripts: newer scripts can call code that an old build does not have.

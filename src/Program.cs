@@ -12,6 +12,7 @@ namespace ServerPanel
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            ToolStripManager.Renderer = Theme.Renderer;
 
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string settingsPath = Path.Combine(baseDir, "ServerPanel.settings.xml");

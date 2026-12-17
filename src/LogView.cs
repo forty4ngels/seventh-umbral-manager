@@ -38,9 +38,12 @@ namespace ServerPanel
             SourceFilter = sourceFilter;
             ErrorsOnly = errorsOnly;
             Dock = DockStyle.Fill;
+            BackColor = Theme.Window;
 
             ToolStrip bar = new ToolStrip();
             bar.GripStyle = ToolStripGripStyle.Hidden;
+            Theme.StyleStrip(bar);
+            bar.Padding = new Padding(2, 4, 2, 4);
             bar.Items.Add(new ToolStripLabel("Level"));
             levelBox = new ToolStripComboBox();
             levelBox.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -48,6 +51,9 @@ namespace ServerPanel
             levelBox.SelectedIndex = errorsOnly ? 3 : 1;
             levelBox.AutoSize = false;
             levelBox.Width = 70;
+            levelBox.FlatStyle = FlatStyle.Flat;
+            levelBox.BackColor = Theme.FieldBack;
+            levelBox.ForeColor = Theme.Text;
             levelBox.SelectedIndexChanged += delegate { Rebuild(); };
             bar.Items.Add(levelBox);
 
@@ -55,6 +61,9 @@ namespace ServerPanel
             searchBox = new ToolStripTextBox();
             searchBox.AutoSize = false;
             searchBox.Width = 220;
+            searchBox.BackColor = Theme.FieldBack;
+            searchBox.ForeColor = Theme.Text;
+            searchBox.BorderStyle = BorderStyle.FixedSingle;
             searchBox.ToolTipText = "Filter: text that must appear in the entry (case-insensitive). Ctrl+F. Esc clears.";
             searchBox.KeyDown += delegate(object s, KeyEventArgs e)
             {
@@ -107,9 +116,10 @@ namespace ServerPanel
             list.HideSelection = false;
             list.Font = ListFont;
             list.Columns.Add("Time", 95);
-            list.Columns.Add("Server", 55);
+            list.Columns.Add("Server", 62);
             list.Columns.Add("Level", 55);
             list.Columns.Add("Message", 1200);
+            Theme.StyleListView(list, Theme.LogBack, 1200);
             list.RetrieveVirtualItem += OnRetrieve;
             list.SelectedIndexChanged += delegate { ShowDetail(); };
             list.VirtualItemsSelectionRangeChanged += delegate { ShowDetail(); };
@@ -121,6 +131,7 @@ namespace ServerPanel
             typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(list, true, null);
 
             ContextMenuStrip menu = new ContextMenuStrip();
+            Theme.StyleMenu(menu);
             menu.Items.Add("Copy", null, delegate { CopySelected(); });
             menu.Items.Add("Copy since last marker", null, delegate { CopySinceMarker(); });
             menu.Items.Add("Select all", null, delegate { SelectAll(); });
@@ -139,7 +150,7 @@ namespace ServerPanel
             detail.ScrollBars = ScrollBars.Both;
             detail.WordWrap = false;
             detail.Font = ListFont;
-            detail.BackColor = Color.FromArgb(250, 250, 250);
+            Theme.StyleTextBox(detail, Color.FromArgb(20, 23, 31));
 
             split = new SplitContainer();
             split.Dock = DockStyle.Fill;
@@ -147,6 +158,8 @@ namespace ServerPanel
             split.Panel1.Controls.Add(list);
             split.Panel2.Controls.Add(detail);
             split.FixedPanel = FixedPanel.Panel2;
+            split.SplitterWidth = 5;
+            Theme.StyleSplit(split);
 
             Controls.Add(split);
             Controls.Add(bar);
@@ -159,8 +172,24 @@ namespace ServerPanel
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            try { split.SplitterDistance = Math.Max(50, split.Height - 130); } catch (Exception) { }
+            SizeDetailPane();
             Rebuild();
+        }
+
+        // The detail pane keeps its height when the window is resized (FixedPanel). Pages start hidden, so wait
+        // until the view has a real height before giving the pane its 130 pixels.
+        private bool detailSized;
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            SizeDetailPane();
+        }
+
+        private void SizeDetailPane()
+        {
+            if (detailSized || split == null || split.Height < 300) return;
+            try { split.SplitterDistance = split.Height - 130; detailSized = true; } catch (Exception) { }
         }
 
         private static ToolStripButton Toggle(ToolStrip bar, string text, string tip, bool on)
@@ -264,6 +293,7 @@ namespace ServerPanel
             {
                 try { list.EnsureVisible(rows.Count - 1); } catch (Exception) { }
             }
+            Theme.FitLastColumn(list);
             list.Invalidate();
         }
 
@@ -279,6 +309,7 @@ namespace ServerPanel
             {
                 try { list.EnsureVisible(rows.Count - 1); } catch (Exception) { }
             }
+            Theme.FitLastColumn(list);
             list.Invalidate();
             detail.Text = "";
         }
@@ -304,34 +335,38 @@ namespace ServerPanel
             ev.Item = item;
         }
 
+        // Colours chosen to read on the dark log background.
         private static void Colorize(ListViewItem item, LogEntry e)
         {
             if (e.Kind == EntryKind.Marker)
             {
-                item.BackColor = Color.FromArgb(255, 241, 150);
+                item.BackColor = Color.FromArgb(74, 60, 26);
+                item.ForeColor = Color.FromArgb(246, 226, 170);
                 item.Font = MarkerFont;
                 return;
             }
             if (e.Kind == EntryKind.Panel)
             {
-                item.ForeColor = e.Level >= LogLevel.Error ? Color.White : Color.FromArgb(20, 60, 140);
-                item.BackColor = e.Level >= LogLevel.Error ? Color.FromArgb(190, 30, 30)
-                               : e.Level == LogLevel.Warn ? Color.FromArgb(255, 226, 190)
-                               : Color.FromArgb(225, 236, 255);
+                item.ForeColor = e.Level >= LogLevel.Error ? Color.White
+                               : e.Level == LogLevel.Warn ? Color.FromArgb(240, 204, 150)
+                               : Color.FromArgb(160, 190, 240);
+                item.BackColor = e.Level >= LogLevel.Error ? Color.FromArgb(130, 34, 30)
+                               : e.Level == LogLevel.Warn ? Color.FromArgb(66, 48, 22)
+                               : Color.FromArgb(26, 36, 58);
                 return;
             }
-            if (e.Level >= LogLevel.Error) { item.ForeColor = Color.FromArgb(180, 0, 0); item.BackColor = Color.FromArgb(255, 232, 232); return; }
-            if (e.IsLuaError) { item.ForeColor = Color.FromArgb(150, 0, 150); return; }
-            if (e.Level == LogLevel.Warn) { item.ForeColor = Color.FromArgb(190, 95, 0); return; }
-            if (e.Kind == EntryKind.Event) { item.ForeColor = Color.FromArgb(0, 70, 170); return; }
-            if (e.Kind == EntryKind.Packet || e.Kind == EntryKind.Pathfinding || e.Kind == EntryKind.MissingScript) { item.ForeColor = Color.Gray; return; }
+            if (e.Level >= LogLevel.Error) { item.ForeColor = Color.FromArgb(244, 128, 112); item.BackColor = Color.FromArgb(54, 24, 26); return; }
+            if (e.IsLuaError) { item.ForeColor = Color.FromArgb(220, 150, 235); return; }
+            if (e.Level == LogLevel.Warn) { item.ForeColor = Theme.Amber; return; }
+            if (e.Kind == EntryKind.Event) { item.ForeColor = Color.FromArgb(126, 172, 240); return; }
+            if (e.Kind == EntryKind.Packet || e.Kind == EntryKind.Pathfinding || e.Kind == EntryKind.MissingScript) { item.ForeColor = Color.FromArgb(112, 114, 124); return; }
 
             string m = e.Message;
-            if (m.StartsWith("[combat]")) item.ForeColor = Color.FromArgb(0, 120, 60);
-            else if (m.StartsWith("[zone]")) item.ForeColor = Color.FromArgb(0, 120, 130);
-            else if (m.StartsWith("[refresh]")) item.ForeColor = Color.FromArgb(110, 50, 160);
-            else if (m.IndexOf("has been added to the session list", StringComparison.Ordinal) >= 0) { item.ForeColor = Color.FromArgb(0, 100, 0); item.Font = MarkerFont; }
-            else if (e.Level == LogLevel.Debug || e.Level == LogLevel.Trace) item.ForeColor = Color.FromArgb(90, 90, 90);
+            if (m.StartsWith("[combat]")) item.ForeColor = Color.FromArgb(132, 200, 132);
+            else if (m.StartsWith("[zone]")) item.ForeColor = Color.FromArgb(104, 196, 200);
+            else if (m.StartsWith("[refresh]")) item.ForeColor = Color.FromArgb(184, 146, 234);
+            else if (m.IndexOf("has been added to the session list", StringComparison.Ordinal) >= 0) { item.ForeColor = Color.FromArgb(146, 222, 146); item.Font = MarkerFont; }
+            else if (e.Level == LogLevel.Debug || e.Level == LogLevel.Trace) item.ForeColor = Color.FromArgb(150, 148, 140);
         }
 
         private LogEntry Selected()

@@ -27,11 +27,13 @@ namespace ServerPanel
         private readonly List<LogView> views = new List<LogView>();
         private readonly ScriptSync scriptSync = new ScriptSync();
 
-        private TabControl tabs;
-        private TabPage errorsTab;
+        private ThemedTabs tabs;
+        private ThemedTabPage errorsTab;
         private int unreadErrors;
-        private ToolStripTextBox markerBox;
-        private ToolStripButton startAllBtn, stopAllBtn, restartAllBtn;
+        private TextBox markerBox;
+        private Button startAllBtn, stopAllBtn, restartAllBtn;
+        private Banner banner;
+        private readonly ToolTip tips = new ToolTip();
         private ToolStripStatusLabel dbStatus, clientStatus, scriptsStatus, entriesStatus;
         private SplitContainer mainSplit;
         private NotifyIcon tray;
@@ -66,6 +68,7 @@ namespace ServerPanel
             Icon = LoadAppIcon();
             KeyPreview = true;
             Font = new Font("Segoe UI", 9f);
+            Theme.ApplyToForm(this);
             MinimumSize = new Size(1000, 650);
             StartPosition = FormStartPosition.Manual;
             Size = new Size(settings.WindowWidth, settings.WindowHeight);
@@ -147,45 +150,82 @@ namespace ServerPanel
 
         private void BuildUi()
         {
-            ToolStrip top = new ToolStrip();
-            top.GripStyle = ToolStripGripStyle.Hidden;
-            top.Padding = new Padding(4, 2, 4, 2);
-            startAllBtn = AddButton(top, "▶ Start All", "Start Lobby and Map, wait for the Map Server's port, then start World", delegate { StartAll(); });
-            stopAllBtn = AddButton(top, "■ Stop All", "Stop World, Map, then Lobby", delegate { StopAll(true); });
-            restartAllBtn = AddButton(top, "↻ Restart All", "Stop all servers, then Start All", delegate { RestartAll(); });
-            top.Items.Add(new ToolStripSeparator());
-            top.Items.Add(new ToolStripLabel("Marker:"));
-            markerBox = new ToolStripTextBox();
-            markerBox.AutoSize = false;
-            markerBox.Width = 260;
-            markerBox.ToolTipText = "Type what you are about to test and press Enter. The marker appears in every log view and is saved to the notes file (Ctrl+M).";
+            banner = new Banner();
+            banner.Dock = DockStyle.Top;
+            banner.Caption = "FINAL FANTASY XIV 1.0  ·  Seventh Umbral Servers  ·  version " + Version;
+
+            // Command bar: the gold Start All and its partners at the left, the marker in the middle, the rest at the right.
+            Panel commands = new Panel();
+            commands.Dock = DockStyle.Top;
+            commands.Height = 48;
+            commands.BackColor = Theme.Window;
+            commands.Padding = new Padding(10, 8, 10, 6);
+
+            FlowLayoutPanel leftGroup = new FlowLayoutPanel();
+            leftGroup.Dock = DockStyle.Fill;
+            leftGroup.WrapContents = false;
+            leftGroup.BackColor = Theme.Window;
+
+            GoldButton start = new GoldButton();
+            start.Text = "Start All";
+            start.ShowPlayIcon = true;
+            start.Size = new Size(118, 32);
+            start.Margin = new Padding(0, 0, 6, 0);
+            start.Click += delegate { StartAll(); };
+            tips.SetToolTip(start, "Start Lobby and Map, wait for the Map Server's port, then start World");
+            leftGroup.Controls.Add(start);
+            startAllBtn = start;
+            stopAllBtn = CommandButton(leftGroup, "■  Stop All", "Stop World, Map, then Lobby", delegate { StopAll(true); });
+            restartAllBtn = CommandButton(leftGroup, "↻  Restart All", "Stop all servers, then Start All", delegate { RestartAll(); });
+
+            Label markerLabel = Theme.MakeCaption("Marker");
+            markerLabel.Margin = new Padding(18, 8, 6, 0);
+            leftGroup.Controls.Add(markerLabel);
+            markerBox = new TextBox();
+            Field markerField = new Field(markerBox);
+            markerField.Width = 260;
+            markerField.Margin = new Padding(0, 3, 6, 0);
+            tips.SetToolTip(markerBox, "Type what you are about to test and press Enter. The marker appears in every log view and is saved to the notes file (Ctrl+M).");
             markerBox.KeyDown += delegate(object s, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Enter) { AddMarker(); e.Handled = true; e.SuppressKeyPress = true; }
             };
-            top.Items.Add(markerBox);
-            AddButton(top, "Add marker", "Add a timestamped marker to the logs", delegate { AddMarker(); });
-            AddButton(top, "Copy since marker", "Copy all servers' log entries since the last marker (as shown in the All tab)", delegate { CopyAllSinceMarker(); });
-            top.Items.Add(new ToolStripSeparator());
-            AddButton(top, "phpMyAdmin", "Open phpMyAdmin in the browser", delegate { OpenPath(settings.PhpMyAdminUrl); });
-            AddButton(top, "Server folder", "Open the server checkout", delegate { OpenPath(settings.ServerRoot); });
-            AddButton(top, "Notes", "Open today's marker notes", delegate { OpenNotes(); });
-            AddButton(top, "Settings", "Paths, ports and behaviour", delegate { ShowSettings(); });
-            ToolStripDropDownButton more = new ToolStripDropDownButton("More");
-            more.DropDownItems.Add("Change server folder...", null, delegate { ChangeServerFolder(); });
-            more.DropDownItems.Add("Create desktop and Start menu shortcuts", null, delegate { CreateShortcuts(); });
-            more.DropDownItems.Add("Open the panel's folder", null, delegate { OpenPath(AppDomain.CurrentDomain.BaseDirectory); });
-            more.DropDownItems.Add(new ToolStripSeparator());
-            more.DropDownItems.Add("About", null, delegate
+            leftGroup.Controls.Add(markerField);
+            CommandButton(leftGroup, "Add marker", "Add a timestamped marker to the logs", delegate { AddMarker(); });
+            CommandButton(leftGroup, "Copy since marker", "Copy all servers' log entries since the last marker (as shown in the All tab)", delegate { CopyAllSinceMarker(); });
+
+            FlowLayoutPanel rightGroup = new FlowLayoutPanel();
+            rightGroup.Dock = DockStyle.Right;
+            rightGroup.AutoSize = true;
+            rightGroup.WrapContents = false;
+            rightGroup.BackColor = Theme.Window;
+            CommandButton(rightGroup, "phpMyAdmin", "Open phpMyAdmin in the browser", delegate { OpenPath(settings.PhpMyAdminUrl); });
+            CommandButton(rightGroup, "Server folder", "Open the server checkout", delegate { OpenPath(settings.ServerRoot); });
+            CommandButton(rightGroup, "Notes", "Open today's marker notes", delegate { OpenNotes(); });
+            CommandButton(rightGroup, "Settings", "Paths, ports and behaviour", delegate { ShowSettings(); });
+            ContextMenuStrip moreMenu = new ContextMenuStrip();
+            Theme.StyleMenu(moreMenu);
+            moreMenu.Items.Add("Change server folder...", null, delegate { ChangeServerFolder(); });
+            moreMenu.Items.Add("Create desktop and Start menu shortcuts", null, delegate { CreateShortcuts(); });
+            moreMenu.Items.Add("Open the panel's folder", null, delegate { OpenPath(AppDomain.CurrentDomain.BaseDirectory); });
+            moreMenu.Items.Add(new ToolStripSeparator());
+            moreMenu.Items.Add("About", null, delegate
             {
                 MessageBox.Show(this, "FFXIV 1.0 Server Panel " + Version + "\n\nStarts, stops and monitors the Project Meteor Lobby, World and Map servers.\n\nMIT licence. See README.md and LICENSE next to the panel.",
                     "About", MessageBoxButtons.OK, MessageBoxIcon.Information);
             });
-            top.Items.Add(more);
+            Button more = null;
+            more = CommandButton(rightGroup, "More  ▾", "Server folder, shortcuts and About", delegate { moreMenu.Show(more, new Point(0, more.Height)); });
+            more.Margin = new Padding(0);
+
+            commands.Controls.Add(leftGroup);
+            commands.Controls.Add(rightGroup);
 
             // Top half: server cards + maintenance.
             TableLayoutPanel cardsRow = new TableLayoutPanel();
             cardsRow.Dock = DockStyle.Fill;
+            cardsRow.BackColor = Theme.Window;
+            cardsRow.Padding = new Padding(5, 2, 5, 2);
             cardsRow.ColumnCount = 4;
             cardsRow.RowCount = 1;
             cardsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22f));
@@ -203,8 +243,9 @@ namespace ServerPanel
             cardsRow.Controls.Add(BuildMaintenance(), 3, 0);
 
             // Bottom half: log tabs.
-            tabs = new TabControl();
+            tabs = new ThemedTabs();
             tabs.Dock = DockStyle.Fill;
+            tabs.Padding = new Padding(8, 0, 8, 0);
             AddViewTab("All servers", null, false);
             AddViewTab("Map", "Map", false);
             AddViewTab("World", "World", false);
@@ -212,31 +253,34 @@ namespace ServerPanel
             errorsTab = AddViewTab("Errors", null, true);
             tabs.SelectedIndexChanged += delegate
             {
-                if (tabs.SelectedTab == errorsTab) { unreadErrors = 0; errorsTab.Text = "Errors"; }
+                if (tabs.SelectedTab == errorsTab) { unreadErrors = 0; errorsTab.Text = "Errors"; errorsTab.Alert = false; }
             };
 
             mainSplit = new SplitContainer();
             mainSplit.Dock = DockStyle.Fill;
             mainSplit.Orientation = Orientation.Horizontal;
+            mainSplit.SplitterWidth = 5;
+            Theme.StyleSplit(mainSplit);
             mainSplit.Panel1.Controls.Add(cardsRow);
             mainSplit.Panel2.Controls.Add(tabs);
 
             StatusStrip status = new StatusStrip();
+            Theme.StyleStrip(status);
+            status.Padding = new Padding(6, 2, 6, 2);
             dbStatus = new ToolStripStatusLabel("MySQL: ?");
             clientStatus = new ToolStripStatusLabel("Game client: ?");
             scriptsStatus = new ToolStripStatusLabel("Scripts: ?");
             entriesStatus = new ToolStripStatusLabel("");
             entriesStatus.Spring = true;
             entriesStatus.TextAlign = ContentAlignment.MiddleRight;
+            entriesStatus.ForeColor = Theme.Muted;
             foreach (ToolStripStatusLabel l in new[] { dbStatus, clientStatus, scriptsStatus })
-            {
-                l.BorderSides = ToolStripStatusLabelBorderSides.Right;
                 l.Padding = new Padding(4, 0, 8, 0);
-            }
-            status.Items.AddRange(new ToolStripItem[] { dbStatus, clientStatus, scriptsStatus, entriesStatus });
+            status.Items.AddRange(new ToolStripItem[] { dbStatus, new ToolStripSeparator(), clientStatus, new ToolStripSeparator(), scriptsStatus, entriesStatus });
 
             Controls.Add(mainSplit);
-            Controls.Add(top);
+            Controls.Add(commands);
+            Controls.Add(banner);
             Controls.Add(status);
 
             tray = new NotifyIcon();
@@ -244,6 +288,7 @@ namespace ServerPanel
             tray.Text = "FFXIV 1.0 Server Panel";
             tray.Visible = true;
             ContextMenuStrip trayMenu = new ContextMenuStrip();
+            Theme.StyleMenu(trayMenu);
             trayMenu.Items.Add("Show panel", null, delegate { RestoreFromTray(); });
             trayMenu.Items.Add("Start All", null, delegate { StartAll(); });
             trayMenu.Items.Add("Stop All", null, delegate { StopAll(true); });
@@ -254,22 +299,29 @@ namespace ServerPanel
             tray.BalloonTipClicked += delegate { RestoreFromTray(); };
         }
 
-        private static ToolStripButton AddButton(ToolStrip bar, string text, string tip, EventHandler click)
+        private Button CommandButton(Control parent, string text, string tip, EventHandler click)
         {
-            ToolStripButton b = new ToolStripButton(text);
-            b.ToolTipText = tip;
+            Button b = new RoundButton();
+            b.Text = text;
+            b.AutoSize = true;
+            b.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            b.MinimumSize = new Size(0, 32);
+            b.Padding = new Padding(8, 0, 8, 0);
+            b.Margin = new Padding(0, 0, 6, 0);
+            Theme.StyleButton(b);
             b.Click += click;
-            bar.Items.Add(b);
+            tips.SetToolTip(b, tip);
+            parent.Controls.Add(b);
             return b;
         }
 
-        private TabPage AddViewTab(string title, string source, bool errorsOnly)
+        private ThemedTabPage AddViewTab(string title, string source, bool errorsOnly)
         {
             LogView v = new LogView(store, source, errorsOnly);
             views.Add(v);
-            TabPage p = new TabPage(title);
+            ThemedTabPage p = new ThemedTabPage(title);
             p.Controls.Add(v);
-            tabs.TabPages.Add(p);
+            tabs.Add(p);
             if (errorsOnly)
             {
                 v.UnreadErrors += delegate(int n)
@@ -277,6 +329,7 @@ namespace ServerPanel
                     if (!initialLoadDone || tabs.SelectedTab == errorsTab) return;
                     unreadErrors += n;
                     errorsTab.Text = "Errors (" + unreadErrors + ")";
+                    errorsTab.Alert = true;
                 };
             }
             return p;
@@ -284,10 +337,9 @@ namespace ServerPanel
 
         private Control BuildMaintenance()
         {
-            GroupBox g = new GroupBox();
+            Card g = new Card();
             g.Text = "Maintenance";
             g.Dock = DockStyle.Fill;
-            g.Padding = new Padding(6);
 
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
@@ -302,12 +354,10 @@ namespace ServerPanel
             levels.AutoSize = true;
             levels.WrapContents = true;
             levels.Dock = DockStyle.Fill;
-            Label title = new Label();
-            title.Text = "File log level:";
-            title.AutoSize = true;
+            Label title = Theme.MakeCaption("File log level:");
             title.Margin = new Padding(0, 7, 4, 0);
             levels.Controls.Add(title);
-            ToolTip tip = new ToolTip();
+            ToolTip tip = tips;
             foreach (string k in Keys3)
             {
                 string key = k;
@@ -315,39 +365,50 @@ namespace ServerPanel
                 l.AutoSize = true;
                 l.Margin = new Padding(6, 7, 2, 0);
                 l.Text = k + ": ?";
-                Button b = new Button();
+                Button b = new RoundButton();
                 b.Text = "Debug";
                 b.AutoSize = true;
                 b.AutoSizeMode = AutoSizeMode.GrowAndShrink;
                 b.Margin = new Padding(0, 2, 4, 0);
+                b.MinimumSize = new Size(0, 27);
+                b.Padding = new Padding(4, 0, 4, 0);
+                Theme.StyleButton(b);
                 b.Click += delegate { ToggleLogLevel(key); };
                 tip.SetToolTip(b, "Change the file logger level in " + k + " Server's NLog.config. NLog reloads it automatically; no restart needed. A rebuild resets it to Info.");
                 logLevelLabels[k] = l;
                 logLevelButtons[k] = b;
-                levels.Controls.Add(l);
-                levels.Controls.Add(b);
+                // Label and button wrap together.
+                FlowLayoutPanel pair = new FlowLayoutPanel();
+                pair.AutoSize = true;
+                pair.WrapContents = false;
+                pair.Margin = new Padding(0);
+                pair.Controls.Add(l);
+                pair.Controls.Add(b);
+                levels.Controls.Add(pair);
             }
             t.Controls.Add(levels, 0, 0);
 
             FlowLayoutPanel scripts = new FlowLayoutPanel();
             scripts.AutoSize = true;
             scripts.Dock = DockStyle.Fill;
-            Label st = new Label();
-            st.Text = "Scripts (Data\\scripts → build):";
-            st.AutoSize = true;
+            Label st = Theme.MakeCaption("Scripts (Data\\scripts → build):");
             st.Margin = new Padding(0, 7, 4, 0);
             scriptsLabel = new Label();
             scriptsLabel.AutoSize = true;
             scriptsLabel.Margin = new Padding(0, 7, 6, 0);
             scriptsLabel.Text = "checking...";
-            Button sync = new Button();
+            Button sync = new RoundButton();
             sync.Text = "Sync now";
             sync.AutoSize = true;
+            sync.MinimumSize = new Size(0, 27);
+            Theme.StyleButton(sync);
             sync.Click += delegate { SyncScripts(true); };
             tip.SetToolTip(sync, "Copy changed and missing scripts from Data\\scripts to the Map Server's build folder. Scripts load from disk on each use, so no restart is needed.");
-            Button det = new Button();
+            Button det = new RoundButton();
             det.Text = "Details";
             det.AutoSize = true;
+            det.MinimumSize = new Size(0, 27);
+            Theme.StyleButton(det);
             det.Click += delegate { ShowScriptDetails(); };
             scripts.Controls.Add(st);
             scripts.Controls.Add(scriptsLabel);
@@ -355,10 +416,8 @@ namespace ServerPanel
             scripts.Controls.Add(det);
             t.Controls.Add(scripts, 0, 1);
 
-            Label actTitle = new Label();
-            actTitle.Text = "Player activity (logins, character create/delete/select):";
-            actTitle.AutoSize = true;
-            actTitle.Margin = new Padding(0, 8, 0, 2);
+            Label actTitle = Theme.MakeCaption("Player activity (logins, character create/delete/select):");
+            actTitle.Margin = new Padding(0, 8, 0, 4);
             t.Controls.Add(actTitle, 0, 2);
 
             activity = new ListView();
@@ -369,6 +428,7 @@ namespace ServerPanel
             activity.Columns.Add("Time", 70);
             activity.Columns.Add("Event", 110);
             activity.Columns.Add("Detail", 260);
+            Theme.StyleListView(activity, Theme.LogBack, 120);
             t.Controls.Add(activity, 0, 3);
 
             g.Controls.Add(t);
@@ -486,6 +546,7 @@ namespace ServerPanel
             HashSet<int> ports = Net.ListeningPorts();
             foreach (ServerController c in servers.Values) c.Poll(ports);
             foreach (ServerCard card in cards.Values) card.UpdateView();
+            foreach (string k in Keys3) banner.SetLight(k, ServerCard.StateColor(servers[k].State));
 
             // Database
             if (Net.IsLocal(settings.MySqlHost)) dbUp = ports.Contains(settings.MySqlPort);
@@ -496,7 +557,7 @@ namespace ServerPanel
                 Task.Run(() => Net.CanConnect(host, port, 800)).ContinueWith(t => { dbUp = t.Result; }, TaskScheduler.FromCurrentSynchronizationContext());
             }
             dbStatus.Text = "MySQL " + settings.MySqlHost + ":" + settings.MySqlPort + (dbUp ? "  up" : "  NOT reachable");
-            dbStatus.ForeColor = dbUp ? Color.DarkGreen : Color.Firebrick;
+            dbStatus.ForeColor = dbUp ? Theme.Good : Theme.Bad;
 
             if (pollTick % 2 == 0) PollClient();
             if (pollTick % 5 == 1) RefreshMaintenance(false);
@@ -560,12 +621,12 @@ namespace ServerPanel
                 }, TaskScheduler.FromCurrentSynchronizationContext());
             }
 
-            if (clientPids.Count == 0) { clientStatus.Text = "Game client: not running"; clientStatus.ForeColor = Color.DimGray; }
+            if (clientPids.Count == 0) { clientStatus.Text = "Game client: not running"; clientStatus.ForeColor = Theme.Muted; }
             else
             {
                 KeyValuePair<int, DateTime> first = clientPids.First();
                 clientStatus.Text = "Game client: running (PID " + first.Key + ", since " + first.Value.ToString("HH:mm") + ")";
-                clientStatus.ForeColor = Color.DarkGreen;
+                clientStatus.ForeColor = Theme.Good;
             }
         }
 
@@ -579,14 +640,14 @@ namespace ServerPanel
                 if (lvl == null)
                 {
                     l.Text = k + ": n/a";
-                    l.ForeColor = Color.DimGray;
+                    l.ForeColor = Theme.Muted;
                     b.Enabled = false;
                     continue;
                 }
                 b.Enabled = true;
                 l.Text = k + ": " + lvl;
                 bool isDebug = lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase) || lvl.Equals("Trace", StringComparison.OrdinalIgnoreCase);
-                l.ForeColor = (k == "Map" && !isDebug) ? Color.Firebrick : (isDebug ? Color.DarkGreen : Color.Black);
+                l.ForeColor = (k == "Map" && !isDebug) ? Theme.Bad : (isDebug ? Theme.Good : Theme.Text);
                 b.Text = isDebug ? "Set Info" : "Set Debug";
             }
 
@@ -616,7 +677,7 @@ namespace ServerPanel
             if (lastScripts == null) return;
             string d = lastScripts.Describe();
             scriptsLabel.Text = d;
-            scriptsLabel.ForeColor = lastScripts.InSync ? Color.DarkGreen : Color.Firebrick;
+            scriptsLabel.ForeColor = lastScripts.InSync ? Theme.Good : Theme.Bad;
             scriptsStatus.Text = "Scripts: " + d;
             scriptsStatus.ForeColor = scriptsLabel.ForeColor;
             cards["Map"].ScriptsOutOfSync = !lastScripts.InSync && lastScripts.Error == null;
@@ -717,8 +778,8 @@ namespace ServerPanel
         private void AddActivity(string what, string detail, DateTime time)
         {
             ListViewItem it = new ListViewItem(new string[] { time.ToString("HH:mm:ss"), what, detail });
-            if (what == "Login") it.ForeColor = Color.DarkGreen;
-            else if (what == "Deleted" || what == "Client crash") it.ForeColor = Color.Firebrick;
+            if (what == "Login") it.ForeColor = Theme.Good;
+            else if (what == "Deleted" || what == "Client crash") it.ForeColor = Theme.Bad;
             activity.Items.Insert(0, it);
             while (activity.Items.Count > 300) activity.Items.RemoveAt(activity.Items.Count - 1);
         }
@@ -1045,7 +1106,11 @@ namespace ServerPanel
                 f.Text = title;
                 f.Size = new Size(760, 520);
                 f.StartPosition = FormStartPosition.CenterParent;
+                f.Icon = Icon;
+                Theme.ApplyToForm(f);
+                f.Padding = new Padding(10);
                 TextBox t = new TextBox();
+                Theme.StyleTextBox(t, Theme.LogBack);
                 t.Multiline = true;
                 t.ReadOnly = true;
                 t.ScrollBars = ScrollBars.Both;
@@ -1195,16 +1260,24 @@ namespace ServerPanel
                 f.Text = "Settings";
                 f.Size = new Size(620, 640);
                 f.StartPosition = FormStartPosition.CenterParent;
+                f.Icon = Icon;
+                f.Font = Font;
+                Theme.ApplyToForm(f);
                 PropertyGrid grid = new PropertyGrid();
                 grid.Dock = DockStyle.Fill;
                 grid.SelectedObject = copy;
                 grid.ToolbarVisible = false;
+                Theme.StylePropertyGrid(grid);
                 FlowLayoutPanel buttons = new FlowLayoutPanel();
                 buttons.Dock = DockStyle.Bottom;
                 buttons.FlowDirection = FlowDirection.RightToLeft;
-                buttons.Height = 40;
-                Button cancel = new Button(); cancel.Text = "Cancel"; cancel.DialogResult = DialogResult.Cancel;
-                Button ok = new Button(); ok.Text = "Save"; ok.DialogResult = DialogResult.OK;
+                buttons.Height = 48;
+                buttons.Padding = new Padding(8);
+                buttons.BackColor = Theme.Footer;
+                Button cancel = new RoundButton(); cancel.Text = "Cancel"; cancel.DialogResult = DialogResult.Cancel;
+                Button ok = new RoundButton(); ok.Text = "Save"; ok.DialogResult = DialogResult.OK;
+                foreach (Button b in new[] { cancel, ok }) { Theme.StyleButton(b); b.Size = new Size(88, 30); }
+                ((RoundButton)ok).Accent = true;
                 buttons.Controls.Add(cancel);
                 buttons.Controls.Add(ok);
                 f.AcceptButton = ok;
@@ -1262,7 +1335,7 @@ namespace ServerPanel
     }
 
     // One server's status card.
-    public class ServerCard : GroupBox
+    public class ServerCard : Card
     {
         private readonly MainForm form;
         private readonly ServerController c;
@@ -1277,9 +1350,9 @@ namespace ServerPanel
         {
             this.form = form;
             this.c = c;
-            Text = c.Key + " Server   (port " + c.Port + ")";
+            Text = c.Key + " Server";
+            Subtitle = "port " + c.Port;
             Dock = DockStyle.Fill;
-            Padding = new Padding(8, 6, 8, 6);
             Font = new Font("Segoe UI", 9f);
 
             TableLayoutPanel t = new TableLayoutPanel();
@@ -1291,25 +1364,28 @@ namespace ServerPanel
 
             stateLabel = new Label();
             stateLabel.AutoSize = true;
-            stateLabel.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
+            stateLabel.Font = new Font("Segoe UI Semibold", 12.5f, FontStyle.Regular);
             stateLabel.Margin = new Padding(0, 2, 0, 4);
             t.Controls.Add(stateLabel, 0, 0);
 
             infoLabel = new Label();
             infoLabel.AutoSize = true;
             infoLabel.Font = new Font("Consolas", 9f);
+            infoLabel.ForeColor = Theme.Caption;
             t.Controls.Add(infoLabel, 0, 1);
 
             errorsLink = new LinkLabel();
             errorsLink.AutoSize = true;
             errorsLink.Margin = new Padding(0, 4, 0, 0);
+            errorsLink.LinkBehavior = LinkBehavior.HoverUnderline;
+            errorsLink.ActiveLinkColor = Theme.GoldLight;
             errorsLink.LinkClicked += delegate { form.ShowErrorsFor(c.Key); };
             t.Controls.Add(errorsLink, 0, 2);
 
             noticeLabel = new Label();
             noticeLabel.AutoSize = true;
             noticeLabel.MaximumSize = new Size(320, 0);
-            noticeLabel.ForeColor = Color.FromArgb(180, 90, 0);
+            noticeLabel.ForeColor = Theme.Amber;
             noticeLabel.Margin = new Padding(0, 4, 0, 4);
             t.Controls.Add(noticeLabel, 0, 3);
 
@@ -1334,28 +1410,36 @@ namespace ServerPanel
 
         private static Button Btn(FlowLayoutPanel p, string text, EventHandler click)
         {
-            Button b = new Button();
+            Button b = new RoundButton();
             b.Text = text;
             b.AutoSize = true;
             b.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            b.Padding = new Padding(6, 1, 6, 1);
+            b.Padding = new Padding(8, 1, 8, 1);
+            b.MinimumSize = new Size(0, 28);
+            b.Margin = new Padding(0, 3, 6, 3);
+            Theme.StyleButton(b);
             b.Click += click;
             p.Controls.Add(b);
             return b;
+        }
+
+        public static Color StateColor(ServerState s)
+        {
+            switch (s)
+            {
+                case ServerState.Running: return Theme.Good;
+                case ServerState.Starting: case ServerState.Stopping: return Theme.GoldLight;
+                case ServerState.NotListening: return Theme.Amber;
+                case ServerState.Crashed: case ServerState.StartupFailed: return Theme.Bad;
+                default: return Theme.Muted;
+            }
         }
 
         public void UpdateView()
         {
             ServerState s = c.State;
             stateLabel.Text = "● " + ServerController.StateText(s);
-            switch (s)
-            {
-                case ServerState.Running: stateLabel.ForeColor = Color.FromArgb(0, 140, 60); break;
-                case ServerState.Starting: case ServerState.Stopping: stateLabel.ForeColor = Color.FromArgb(200, 130, 0); break;
-                case ServerState.NotListening: stateLabel.ForeColor = Color.FromArgb(200, 100, 0); break;
-                case ServerState.Crashed: case ServerState.StartupFailed: stateLabel.ForeColor = Color.Firebrick; break;
-                default: stateLabel.ForeColor = Color.DimGray; break;
-            }
+            stateLabel.ForeColor = StateColor(s);
 
             bool alive = c.IsAlive;
             if (alive)
@@ -1374,7 +1458,7 @@ namespace ServerPanel
             }
 
             errorsLink.Text = "Errors since start: " + c.ErrorsSinceStart;
-            errorsLink.LinkColor = c.ErrorsSinceStart > 0 ? Color.Firebrick : Color.FromArgb(0, 102, 204);
+            errorsLink.LinkColor = c.ErrorsSinceStart > 0 ? Theme.Bad : Theme.GoldText;
             errorsLink.Visible = alive || c.ErrorsSinceStart > 0;
 
             List<string> notes = new List<string>();
