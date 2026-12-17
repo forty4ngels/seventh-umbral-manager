@@ -1,13 +1,15 @@
 # Changelog
 
-## Installer (2026-12-17, branch `installer`, built on `visual-rework`)
+## 1.1.0 (2026-12-17)
+
+### Installer
 
 - `build.bat` builds `dist\ServerPanelSetup-<version>.exe` with Inno Setup 6 when it is installed (`installer\ServerPanel.iss`), the same way as Calamity Launcher's installer. It installs for the current user only, adds a Start Menu shortcut "FFXIV 1.0 Server Panel" (never the "FFXIV Server Panel" shortcuts the panel makes itself), an optional desktop shortcut and an uninstaller. Settings and notes are kept on uninstall.
 - The panel now has an icon of its own, drawn in code: the red moon on a dark rounded square with a gold rim, and three gold lights for the three servers. The installer and the copy of the panel it installs use it, so no game file is distributed. The wizard's side and corner pictures are drawn in the banner's style. `ServerPanel.exe --makeart <folder>` writes the icon and pictures; `build.bat` uses it.
 - A panel with no built-in icon that can't find the game client now shows the drawn icon in its window and tray instead of the blank Windows one.
-- Tested with Inno Setup 6: the welcome page checked in a screenshot. A silent install into a test folder put in the panel, README and licence, the Start Menu shortcut and the Apps entry. It left the existing "FFXIV Server Panel" shortcut alone, and the installed copy's self-test passed with no game icon built in. A silent uninstall removed everything except the settings file and notes. Not yet tested: a full install clicked through the wizard, upgrading over an older installation, and the desktop-shortcut option.
+- Tested with Inno Setup 6: the welcome page checked in a screenshot. A silent install into a test folder put in the panel, README and licence, the Start Menu shortcut and the Apps entry. It left the existing "FFXIV Server Panel" shortcut alone, and the installed copy's self-test passed with no game icon built in. A silent uninstall removed everything except the settings file and notes. A full install clicked through the wizard into the default folder with the desktop-shortcut option ticked put in both shortcuts and started the panel from the last page. The installed copy, opened from the desktop shortcut, started and stopped the Lobby Server. Not yet tested: upgrading over an older installation.
 
-## 1.1.0 (2026-12-17, branch `visual-rework`)
+### New look
 
 A new look, matching Calamity Launcher. Nothing about starting, stopping or watching the servers changed.
 
@@ -17,7 +19,7 @@ A new look, matching Calamity Launcher. Nothing about starting, stopping or watc
 - Every other button is drawn the same way as **Start All** (rounded, with a soft highlight along the top and a light inner rim) in the theme's dark slate. It lightens under the mouse, darkens and shifts when pressed, dims when disabled, and shows a dotted gold outline when reached with the Tab key. Save in the Settings window has a gold edge and gold lettering.
 - Server and Maintenance boxes are drawn as dark cards with serif gold titles; each server's port moved to the right of its title. In Maintenance, each server's log level and its button now wrap together.
 - Log views: dark background with colours chosen to read on it, a drawn column header, drawn tabs (the Errors tab turns red while it has unread errors), and dark scroll bars on Windows 10 (version 1809 or later) and Windows 11. The last column fills the width of the view.
-- Tested: builds with no warnings; the self-test passes; the main window checked in screenshots with all servers stopped. Not yet checked by eye: the buttons' hover and pressed looks, running and crashed servers, the Settings and script details windows, menus, and a marker in the log.
+- Tested: builds with no warnings; the self-test passes; the main window checked in screenshots with all servers stopped. A running server checked in a screenshot from the installed copy (green card with PID, uptime, CPU, RAM and port, green light in the banner), then stopped. The owner tried the new look on 17 December 2026. Not yet checked by eye: the buttons' hover and pressed looks, a crashed server, the Settings and script details windows, menus, and a marker in the log.
 
 ## 1.0.3 (2026-12-14)
 

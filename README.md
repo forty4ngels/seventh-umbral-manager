@@ -18,7 +18,7 @@ A Windows control panel for a Project Meteor (FINAL FANTASY XIV 1.0) private ser
 
 ### Option 2: run the installer
 
-From version 1.1.0 (branch `installer`), run `ServerPanelSetup-<version>.exe` from the Releases page. It adds a Start Menu shortcut and an uninstaller; see The installer below. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
+From version 1.1.0, run `ServerPanelSetup-<version>.exe` from the Releases page. It adds a Start Menu shortcut and an uninstaller; see The installer below. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
 
 ### Option 3: build it yourself
 
@@ -60,11 +60,11 @@ The panel uses the FFXIV 1.0 client's icon, but it never includes that icon itse
 - **At run time,** the window and tray use the game's icon when the panel can find the client. It checks `GameClientPath` in Settings, then a running client, then installed programs, then the usual install folders. Once the client has been seen running, its path is remembered.
 - **When you build with `build.bat`,** the icon is also built into the exe, so Explorer and the taskbar show it. `build.bat` finds the client the same way, or you can name it: `build.bat "C:\...\FINAL FANTASY XIV\ffxivgame.exe"`. The extracted copy goes to `assets\icon.ico`, which is never committed.
 - **Shortcuts made from the panel** use the game's icon even when the exe has no icon built in.
-- **The installer and the copy it installs** use the panel's own icon instead: the red moon on a dark rounded square with a gold rim and three gold lights, drawn by the panel during the build, like Calamity Launcher's. The installed panel's window still switches to the game's icon once it finds the client. From 1.1.0 (branch `installer`), any build that has neither icon (a release zip on a PC without the game) shows this drawn icon in its window instead of the blank Windows one.
+- **The installer and the copy it installs** use the panel's own icon instead: the red moon on a dark rounded square with a gold rim and three gold lights, drawn by the panel during the build, like Calamity Launcher's. The installed panel's window still switches to the game's icon once it finds the client. From 1.1.0, any build that has neither icon (a release zip on a PC without the game) shows this drawn icon in its window instead of the blank Windows one.
 
 ## The look
 
-From 1.1.0 (branch `visual-rework`) the panel uses the same dark look as Calamity Launcher, the project's client launcher, so the two read as one set:
+From 1.1.0 the panel uses the same dark look as Calamity Launcher, the project's client launcher, so the two read as one set:
 
 - dark navy windows with gold accents, and a dark title bar on Windows 10 (version 2004 or later) and Windows 11;
 - a slim banner across the top: a night sky with the red moon and a falling star, the "Server Panel" wordmark with a 1.0 badge, and a light for each server (green running, gold starting or stopping, amber not listening, red crashed, grey stopped);
@@ -130,7 +130,7 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 
 ## Changes
 
-Current version: 1.1.0 (17 December 2026, branch `visual-rework`, not yet merged into `main`), a new look with no change to what the panel does; see The look. The branch `installer`, built on `visual-rework`, adds the installer (see The installer). The released version on `main` is 1.0.3 (14 December 2026). Every version's changes are in `CHANGELOG.md`.
+Current version: 1.1.0 (17 December 2026): a new look with no change to what the panel does (see The look), and an installer (see The installer). Every version's changes are in `CHANGELOG.md`.
 
 ## Known issues
 
@@ -140,8 +140,9 @@ Current version: 1.1.0 (17 December 2026, branch `visual-rework`, not yet merged
 - **A Visual Studio rebuild resets each server's NLog level to Info and leaves the build folder's scripts out of date.** The panel notices and offers the fix (Maintenance box, **Sync now**), but it has to be clicked after every rebuild.
 - **Release builds have no game icon.** The icon is extracted from the player's own `ffxivgame.exe` at build time and is never distributed.
 - **The panel checks only one thing in the server's config files.** It warns when `public_address` is set only in the Lobby Server's build folder (a rebuild erases it there; set it in `Data\lobby_config.ini`, see the server's setup guide). Nothing else in the config files is checked.
+- **The stale-build check uses file times only.** It compares each exe with the newest `.cs` file of that server and of `Common Class Lib`. A checkout, merge or branch switch that rewrites `.cs` files flags the build as stale even when the code didn't change. Changes to other files (`.csproj`, `.bat`, scripts) are not counted.
 
-No open bugs are known in the panel itself as of 14 December 2026. The two warnings added in 1.0.3 compile and pass the self-test but have not been watched through a real rebuild yet.
+No open bugs are known in the panel itself as of 17 December 2026. The two warnings added in 1.0.3 were checked after a real rebuild on 17 December, and both correctly stayed off: the exes were newer than every `.cs` file, and `public_address` was set in both copies of `lobby_config.ini`. Neither warning has yet been seen to switch on in real use.
 
 ## Command line
 
