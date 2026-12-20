@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `docs\Not_Retail_Exact.md`: a public list of what on the servers isn't retail-exact (not yet matching the original game at 1.23b), why, and what data would make it exact. Linked from the README.
 - README banner (`docs\banner.png`): the panel's icon, the "Server Panel" wordmark, a light for each server and the caption "for Project Meteor · FINAL FANTASY XIV 1.23b private servers", drawn by the panel's own artwork code. `ServerPanel.exe --makebanner <file>` draws it again.
 
 ## 1.1.0 (2026-12-17)

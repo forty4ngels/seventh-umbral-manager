@@ -4,6 +4,8 @@
 
 A Windows control panel for a Project Meteor (FINAL FANTASY XIV 1.0) private server. It starts and stops the Lobby, World and Map servers, shows all three logs live in one window, and handles the routine steps after you rebuild the server.
 
+The project aims to match the original game at patch 1.23b as closely as possible. **[What isn't retail-exact](docs/Not_Retail_Exact.md)** lists the parts of the servers that don't yet match it, why, and what data would fix them.
+
 ## Requirements
 
 - Windows 10 or 11 with .NET Framework 4.7.2 or later (already installed on current Windows).
