@@ -6,15 +6,15 @@
 
 Part of the FFXIV 1.0 restoration project: [Server](https://github.com/forty4ngels/seventh-umbral) · [Calamity Launcher](https://github.com/forty4ngels/calamity-launcher) · **Server Panel**
 
-| | |
-|---|---|
-| **What it is** | A Windows control panel for a Project Meteor server: Start All / Stop All in the right order, live logs, crash alerts, and the routine fixes after a rebuild. |
-| **Who it's for** | Whoever runs the server on their PC. Players don't need it. |
-| **Start here** | [Install](#install), then [First run](#first-run). |
-| **Version** | 1.1.0 (17 December 2026, tag `v1.1.0`, on the Releases page). See [Changes](#changes). |
-| **Requirements** | Windows 10 or 11, a built server checkout, MySQL ([details](#requirements)). |
-| **Retail accuracy** | The project's list of what isn't retail-exact yet lives here: [docs/Not_Retail_Exact.md](docs/Not_Retail_Exact.md). |
-| **Licence** | [MIT](#licence) |
+**At a glance**
+
+- **What it is:** A Windows control panel for a Project Meteor server: Start All / Stop All in the right order, live logs, crash alerts, and the routine fixes after a rebuild.
+- **Who it's for:** Whoever runs the server on their PC. Players don't need it.
+- **Start here:** [Install](#install), then [First run](#first-run).
+- **Version:** 1.1.0 (17 December 2026, tag `v1.1.0`, on the Releases page). See [Changes](#changes).
+- **Requirements:** Windows 10 or 11, a built server checkout, MySQL ([details](#requirements)).
+- **Retail accuracy:** The project's list of what isn't retail-exact yet lives here: [docs/Not_Retail_Exact.md](docs/Not_Retail_Exact.md).
+- **Licence:** [MIT](#licence)
 
 ## Contents
 
@@ -34,7 +34,7 @@ Part of the FFXIV 1.0 restoration project: [Server](https://github.com/forty4nge
 
 ## What it does
 
-A Windows control panel for a Project Meteor (FINAL FANTASY XIV 1.0) private server. It starts and stops the Lobby, World and Map servers, shows all three logs live in one window, and handles the routine steps after you rebuild the server.
+The panel starts and stops the Lobby, World and Map servers, shows all three logs live in one window, and handles the routine steps after you rebuild the server.
 
 The project aims to match the original game at patch 1.23b as closely as possible. **[What isn't retail-exact](docs/Not_Retail_Exact.md)** lists the parts of the servers that don't yet match it, why, and what data would fix them.
 
