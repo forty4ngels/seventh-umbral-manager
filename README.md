@@ -194,6 +194,7 @@ On `main` since 1.1.0, not yet in a release (no change to the panel itself):
 
 ## Known issues
 
+> [!NOTE]
 > **In short:** Windows may warn about the unsigned installer, a few parts stay light-coloured, and after every Visual Studio rebuild you have to click the panel's fix for log levels and scripts.
 
 - **The installer is not code-signed,** so Windows SmartScreen may warn about an unknown publisher when you run it. Choose **More info** and then **Run anyway**. Only a code-signing certificate removes this warning.
