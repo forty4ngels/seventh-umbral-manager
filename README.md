@@ -125,7 +125,7 @@ All of it is drawn in code. Nothing comes from the game except the window icon, 
   - **Startup failure:** a server waiting at "Press any key to continue" after a startup error.
   - **Crash:** an exit you didn't request from the panel, shown with a tray notification. Optional auto-restart is limited to 3 restarts in 5 minutes.
   - **Restart needed:** shown when the server's exe was rebuilt after it started.
-- **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden.
+- **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden. In every mode the console opens without taking the focus, so servers can start and stop in the background while a game or another program is in front.
 - **Stopping a server** closes its console window, the same as clicking its X. A server still running after 3 seconds is killed.
 
 ### Logs
@@ -188,7 +188,8 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 
 Current version: 1.1.0 (17 December 2026): a new look with no change to what the panel does (see [The look](#the-look)), and an installer (see [The installer](#the-installer)). Every version's changes are in [`CHANGELOG.md`](CHANGELOG.md).
 
-On `main` since 1.1.0, not yet in a release (no change to the panel itself):
+Since 1.1.0, not yet in a release:
+- Server consoles open without taking the focus, in every console mode: a server started or restarted from the panel no longer pulls the window in front (a game, for example) away. If this way of starting fails, the panel starts the server the old way. On the `console-no-focus` branch; not yet tested with a game in front.
 - [`docs/Not_Retail_Exact.md`](docs/Not_Retail_Exact.md): the public list of what on the servers isn't retail-exact yet, with a high-confidence section; last updated 21 December 2026.
 - The README banner, drawn by the panel (`--makebanner`).
 

@@ -37,6 +37,64 @@ namespace ServerPanel
         }
     }
 
+    // Starts a console program in its own console window without activating that window, so a server
+    // started in the background doesn't take the focus from the game or anything else in front.
+    // ProcessStartInfo can't ask for this: its Minimized and Normal both activate the new window.
+    internal static class QuietStart
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct STARTUPINFO
+        {
+            public int cb;
+            public string lpReserved, lpDesktop, lpTitle;
+            public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+            public short wShowWindow, cbReserved2;
+            public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PROCESS_INFORMATION
+        {
+            public IntPtr hProcess, hThread;
+            public int dwProcessId, dwThreadId;
+        }
+
+        [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool CreateProcess(string app, StringBuilder cmdLine, IntPtr procAttrs, IntPtr threadAttrs,
+            bool inheritHandles, uint flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+        [DllImport("kernel32")] private static extern bool CloseHandle(IntPtr h);
+
+        private const int STARTF_USESHOWWINDOW = 0x1;
+        private const uint CREATE_NEW_CONSOLE = 0x10;
+        public const short SW_HIDE = 0, SW_SHOWNOACTIVATE = 4, SW_SHOWMINNOACTIVE = 7;
+
+        // Returns the started process, or throws Win32Exception.
+        public static Process Start(string exe, string dir, short showWindow)
+        {
+            STARTUPINFO si = new STARTUPINFO();
+            si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+            si.dwFlags = STARTF_USESHOWWINDOW;
+            si.wShowWindow = showWindow;
+            PROCESS_INFORMATION pi;
+            if (!CreateProcess(exe, new StringBuilder("\"" + exe + "\""), IntPtr.Zero, IntPtr.Zero, false,
+                    CREATE_NEW_CONSOLE, IntPtr.Zero, dir, ref si, out pi))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            try
+            {
+                // Our own handle is still open here, so the id can't have been reused yet. Opening the Process
+                // object's handle now keeps HasExited and ExitCode working after ours is closed.
+                Process p = Process.GetProcessById(pi.dwProcessId);
+                IntPtr h = p.Handle;
+                return p;
+            }
+            finally
+            {
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
+        }
+    }
+
     public enum ServerState { Stopped, Starting, Running, NotListening, Stopping, Crashed, StartupFailed }
 
     // Starts, stops and watches one server process. Processes started outside the panel are found and attached.
@@ -146,21 +204,31 @@ namespace ServerPanel
             if (!File.Exists(ExePath))
                 throw new FileNotFoundException("Server executable not found. Build the solution first.", ExePath);
 
-            ProcessStartInfo psi = new ProcessStartInfo(ExePath);
-            psi.WorkingDirectory = BinDir;
-            psi.UseShellExecute = true;
-            switch (settings.ConsoleWindow)
-            {
-                case ConsoleWindowMode.Hidden: psi.WindowStyle = ProcessWindowStyle.Hidden; break;
-                case ConsoleWindowMode.Normal: psi.WindowStyle = ProcessWindowStyle.Normal; break;
-                default: psi.WindowStyle = ProcessWindowStyle.Minimized; break;
-            }
             StopRequested = false;
             StartupFailedSeen = false;
             CrashedWaiting = false;
             AttachedExternally = false;
             ErrorsSinceStart = 0;
-            Proc = Process.Start(psi);
+            // The console opens without taking the focus, in every mode.
+            short show;
+            switch (settings.ConsoleWindow)
+            {
+                case ConsoleWindowMode.Hidden: show = QuietStart.SW_HIDE; break;
+                case ConsoleWindowMode.Normal: show = QuietStart.SW_SHOWNOACTIVATE; break;
+                default: show = QuietStart.SW_SHOWMINNOACTIVE; break;
+            }
+            try { Proc = QuietStart.Start(ExePath, BinDir, show); }
+            catch (Exception)
+            {
+                // For example an exe marked to run as administrator, which CreateProcess refuses: start it
+                // through the shell as before (the window may then take the focus).
+                ProcessStartInfo psi = new ProcessStartInfo(ExePath);
+                psi.WorkingDirectory = BinDir;
+                psi.UseShellExecute = true;
+                psi.WindowStyle = settings.ConsoleWindow == ConsoleWindowMode.Hidden ? ProcessWindowStyle.Hidden
+                    : settings.ConsoleWindow == ConsoleWindowMode.Normal ? ProcessWindowStyle.Normal : ProcessWindowStyle.Minimized;
+                Proc = Process.Start(psi);
+            }
             try { StartTime = Proc.StartTime; } catch (Exception) { StartTime = DateTime.Now; }
             ResetCpu();
             State = ServerState.Starting;

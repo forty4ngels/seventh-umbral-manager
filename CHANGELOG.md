@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Server consoles open without taking the focus. Minimized starts them minimized and Normal at normal size, both without activating the window (`CreateProcess` with `SW_SHOWMINNOACTIVE` or `SW_SHOWNOACTIVATE`); Hidden is unchanged. Before, Minimized and Normal made the new console the active window, which pulled a game in front out of focus. If `CreateProcess` fails (for example for an exe that must run as administrator), the panel starts the server through the shell as before.
 - `docs\Not_Retail_Exact.md`: a public list of what on the servers isn't retail-exact (not yet matching the original game at 1.23b), why, and what data would make it exact. Linked from the README.
 - README banner (`docs\banner.png`): the panel's icon, the "Server Panel" wordmark, a light for each server and the caption "for Project Meteor · FINAL FANTASY XIV 1.23b private servers", drawn by the panel's own artwork code. `ServerPanel.exe --makebanner <file>` draws it again.
 

@@ -40,7 +40,7 @@ namespace ServerPanel
         [Category("3. Database"), Description("Opened by the phpMyAdmin button.")]
         public string PhpMyAdminUrl { get; set; }
 
-        [Category("4. Behaviour"), Description("How server console windows are shown when the panel starts them.")]
+        [Category("4. Behaviour"), Description("How server console windows are shown when the panel starts them. In every mode the console opens without taking the focus from the window in front.")]
         public ConsoleWindowMode ConsoleWindow { get; set; }
 
         [Category("4. Behaviour"), Description("Restart a server automatically if it exits without being stopped from the panel (at most 3 times in 5 minutes).")]
