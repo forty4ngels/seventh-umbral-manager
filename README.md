@@ -2,6 +2,38 @@
 
 # FFXIV 1.0 Server Panel
 
+**One window to start, stop and watch the three servers of a FINAL FANTASY XIV 1.0 private server.**
+
+Part of the FFXIV 1.0 restoration project: [Server](https://github.com/forty4ngels/seventh-umbral) · [Calamity Launcher](https://github.com/forty4ngels/calamity-launcher) · **Server Panel**
+
+| | |
+|---|---|
+| **What it is** | A Windows control panel for a Project Meteor server: Start All / Stop All in the right order, live logs, crash alerts, and the routine fixes after a rebuild. |
+| **Who it's for** | Whoever runs the server on their PC. Players don't need it. |
+| **Start here** | [Install](#install), then [First run](#first-run). |
+| **Version** | 1.1.0 (17 December 2026, tag `v1.1.0`, on the Releases page). See [Changes](#changes). |
+| **Requirements** | Windows 10 or 11, a built server checkout, MySQL ([details](#requirements)). |
+| **Retail accuracy** | The project's list of what isn't retail-exact yet lives here: [docs/Not_Retail_Exact.md](docs/Not_Retail_Exact.md). |
+| **Licence** | [MIT](#licence) |
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Requirements](#requirements)
+- [Install](#install)
+- [First run](#first-run)
+- [The icon](#the-icon)
+- [The look](#the-look)
+- [Features](#features)
+- [Troubleshooting](#troubleshooting)
+- [Command line](#command-line)
+- [Making a release](#making-a-release)
+- [Changes](#changes)
+- [Known issues](#known-issues)
+- [Licence](#licence)
+
+## What it does
+
 A Windows control panel for a Project Meteor (FINAL FANTASY XIV 1.0) private server. It starts and stops the Lobby, World and Map servers, shows all three logs live in one window, and handles the routine steps after you rebuild the server.
 
 The project aims to match the original game at patch 1.23b as closely as possible. **[What isn't retail-exact](docs/Not_Retail_Exact.md)** lists the parts of the servers that don't yet match it, why, and what data would fix them.
@@ -22,14 +54,14 @@ The project aims to match the original game at patch 1.23b as closely as possibl
 
 ### Option 2: run the installer
 
-From version 1.1.0, run `ServerPanelSetup-<version>.exe` from the Releases page. It adds a Start Menu shortcut and an uninstaller; see The installer below. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
+From version 1.1.0, run `ServerPanelSetup-<version>.exe` from the Releases page. It adds a Start Menu shortcut and an uninstaller; see [The installer](#the-installer) below. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
 
 ### Option 3: build it yourself
 
 No Visual Studio is needed:
 
-```
-build.bat
+```powershell
+.\build.bat
 ```
 
 This creates `bin\ServerPanel.exe`. You can also open `ServerPanel.csproj` in Visual Studio.
@@ -78,7 +110,7 @@ From 1.1.0 the panel uses the same dark look as Calamity Launcher, the project's
 - the server and Maintenance boxes as dark cards with serif gold titles;
 - log views with a dark background, colours chosen to read on it, drawn tabs (an Errors tab with unread errors shows in red), and dark scroll bars on Windows 10 (version 1809 or later) and Windows 11.
 
-All of it is drawn in code. Nothing comes from the game except the window icon, which is still read from your own `ffxivgame.exe` (see The icon).
+All of it is drawn in code. Nothing comes from the game except the window icon, which is still read from your own `ffxivgame.exe` (see [The icon](#the-icon)).
 
 ## Features
 
@@ -134,11 +166,35 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 - **World Server logs "Failed to connect".** It started before the Map Server was listening. Use Start All, or restart World once Map is running.
 - **No logs appear.** Check the server folder (**More > Change server folder...**) and `BuildConfiguration` in Settings. The panel reads `<server>\bin\<BuildConfiguration>\logs\`.
 
+## Command line
+
+| Command | What it does |
+|---|---|
+| `ServerPanel.exe --selftest [report.txt]` | Parses today's logs without opening a window and reports entry counts, recent errors, log levels, script sync, ports, processes and the last client crash. Also simulates a midnight log rollover and an NLog level change on a temporary copy. |
+| `ServerPanel.exe --smoke [report.txt]` | Opens the window for a few seconds, then writes a report and a screenshot. |
+| `ServerPanel.exe --extract-icon out.ico [ffxivgame.exe]` | Writes the game client's icon to `out.ico`. `build.bat` uses this. |
+| `ServerPanel.exe --makeart <folder>` | Writes the panel's own drawn icon and the installer's pictures. `build.bat` uses this. |
+| `ServerPanel.exe --makebanner <file>` | Draws the README banner (`docs\banner.png`). |
+
+## Making a release
+
+1. Change the version in `src\AssemblyInfo.cs`.
+2. Run `release.bat`. It builds `dist\ServerPanel-<version>.zip` containing `ServerPanel.exe`, `README.md` and `LICENSE`. The release exe is built without the game icon.
+3. Run `build.bat` with Inno Setup 6 installed to build `dist\ServerPanelSetup-<version>.exe` (see [The installer](#the-installer)).
+4. Tag the release commit `v<version>` (for example `v1.1.0`), the same scheme as Calamity Launcher; every version from `v1.0.0` is tagged. Push the tag.
+5. Make a GitHub release on that tag and attach the zip and the installer. `dist\` isn't committed.
+
 ## Changes
 
-Current version: 1.1.0 (17 December 2026): a new look with no change to what the panel does (see The look), and an installer (see The installer). Every version's changes are in `CHANGELOG.md`.
+Current version: 1.1.0 (17 December 2026): a new look with no change to what the panel does (see [The look](#the-look)), and an installer (see [The installer](#the-installer)). Every version's changes are in [`CHANGELOG.md`](CHANGELOG.md).
+
+On `main` since 1.1.0, not yet in a release (no change to the panel itself):
+- [`docs/Not_Retail_Exact.md`](docs/Not_Retail_Exact.md): the public list of what on the servers isn't retail-exact yet, with a high-confidence section; last updated 21 December 2026.
+- The README banner, drawn by the panel (`--makebanner`).
 
 ## Known issues
+
+> **In short:** Windows may warn about the unsigned installer, a few parts stay light-coloured, and after every Visual Studio rebuild you have to click the panel's fix for log levels and scripts.
 
 - **The installer is not code-signed,** so Windows SmartScreen may warn about an unknown publisher when you run it. Choose **More info** and then **Run anyway**. Only a code-signing certificate removes this warning.
 - **Some parts stay in the light Windows style (1.1.0):** message boxes, tooltips, the folder and file pickers, and the drop-down list of the Level box. On Windows 10 before version 2004 the title bar stays light too, and before version 1809 the scroll bars do.
@@ -149,22 +205,6 @@ Current version: 1.1.0 (17 December 2026): a new look with no change to what the
 - **The stale-build check uses file times only.** It compares each exe with the newest `.cs` file of that server and of `Common Class Lib`. A checkout, merge or branch switch that rewrites `.cs` files flags the build as stale even when the code didn't change. Changes to other files (`.csproj`, `.bat`, scripts) are not counted.
 
 No open bugs are known in the panel itself as of 20 December 2026. A check of 1.1.0 that day against the current server build: it builds with no warnings and passes its self-test. With MySQL stopped, **Start All** warned that the database was not reachable before starting anything. With MySQL running, all three servers were listening within 7 seconds, and **Stop All** stopped them in 2 seconds. A panel opened while the servers were running picked them up. The two warnings added in 1.0.3 were checked after a real rebuild on 17 December, and both correctly stayed off: the exes were newer than every `.cs` file, and `public_address` was set in both copies of `lobby_config.ini`. Neither warning has yet been seen to switch on in real use.
-
-## Command line
-
-| Command | What it does |
-|---|---|
-| `ServerPanel.exe --selftest [report.txt]` | Parses today's logs without opening a window and reports entry counts, recent errors, log levels, script sync, ports, processes and the last client crash. Also simulates a midnight log rollover and an NLog level change on a temporary copy. |
-| `ServerPanel.exe --smoke [report.txt]` | Opens the window for a few seconds, then writes a report and a screenshot. |
-| `ServerPanel.exe --extract-icon out.ico [ffxivgame.exe]` | Writes the game client's icon to `out.ico`. `build.bat` uses this. |
-
-## Making a release
-
-1. Change the version in `src\AssemblyInfo.cs`.
-2. Run `release.bat`. It builds `dist\ServerPanel-<version>.zip` containing `ServerPanel.exe`, `README.md` and `LICENSE`. The release exe is built without the game icon.
-3. Run `build.bat` with Inno Setup 6 installed to build `dist\ServerPanelSetup-<version>.exe` (see The installer).
-4. Tag the release commit `v<version>` (for example `v1.1.0`), the same scheme as Calamity Launcher; every version from `v1.0.0` is tagged. Push the tag.
-5. Make a GitHub release on that tag and attach the zip and the installer. `dist\` isn't committed.
 
 ## Licence
 
