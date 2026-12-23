@@ -125,7 +125,7 @@ All of it is drawn in code. Nothing comes from the game except the window icon, 
   - **Startup failure:** a server waiting at "Press any key to continue" after a startup error.
   - **Crash:** an exit you didn't request from the panel, shown with a tray notification. Optional auto-restart is limited to 3 restarts in 5 minutes.
   - **Restart needed:** shown when the server's exe was rebuilt after it started.
-- **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden. In every mode the console opens without taking the focus, so servers can start and stop in the background while a game or another program is in front. Servers built with the quiet start (from the server's console upgrades) also minimize their own console as they start, so with them Normal ends up minimized too; set `quiet_start=false` in the `[Console]` section of a server's config file to keep its console at normal size.
+- **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden. In every mode the console opens without taking the focus, so servers can start and stop in the background while a game or another program is in front. Servers built from the server's branch `claude/console-upgrades-00a5c0`, which isn't merged yet, also minimize their own console as they start, so with them Normal ends up minimized too; set `quiet_start=false` in the `[Console]` section of a server's config file to keep its console at normal size.
 - **Stopping a server** closes its console window, the same as clicking its X. A server still running after 3 seconds is killed.
 
 ### Logs
@@ -190,7 +190,7 @@ Current version: 1.1.0 (17 December 2026): a new look with no change to what the
 
 Since 1.1.0, not yet in a release:
 - Server consoles open without taking the focus, in every console mode: a server started or restarted from the panel no longer pulls the window in front (a game, for example) away. If this way of starting fails, the panel starts the server the old way. Not yet tested with a game in front.
-- [`docs/Not_Retail_Exact.md`](docs/Not_Retail_Exact.md): the public list of what on the servers isn't retail-exact yet, with a high-confidence section; last updated 21 December 2026.
+- [`docs/Not_Retail_Exact.md`](docs/Not_Retail_Exact.md): the public list of what on the servers isn't retail-exact yet, with a high-confidence section; last updated 23 December 2026.
 - The README banner, drawn by the panel (`--makebanner`).
 
 ## Known issues
