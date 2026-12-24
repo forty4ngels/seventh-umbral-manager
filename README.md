@@ -14,7 +14,7 @@ Part of the FFXIV 1.0 restoration project: Zodiark Server (private for now) · [
 - **What it is:** A Windows control panel for a Project Meteor server: Start All / Stop All in the right order, live logs, crash alerts, and the routine fixes after a rebuild.
 - **Who it's for:** Whoever runs the server on their PC. Players don't need it.
 - **Start here:** [Install](#install), then [First run](#first-run).
-- **Version:** 1.2.0 (24 December 2026), on the [Releases page](https://github.com/forty4ngels/zodiark-manager/releases). See [Changes](#changes).
+- **Version:** 1.2.1 (24 December 2026), on the [Releases page](https://github.com/forty4ngels/zodiark-manager/releases). See [Changes](#changes).
 - **Requirements:** Windows 10 or 11, a built server checkout, MySQL ([details](#requirements)).
 - **Licence:** [MIT](#licence)
 
@@ -38,7 +38,7 @@ Part of the FFXIV 1.0 restoration project: Zodiark Server (private for now) · [
 
 Zodiark Manager (called "the manager" below) starts and stops the Lobby, World and Map servers, shows all three logs live in one window, and handles the routine steps after you rebuild the server.
 
-The project aims to match the original game at patch 1.23b as closely as possible. What doesn't match it yet is listed in the server's own repository, which is private for now. The manager also works with your own checkout of [Project Meteor](https://bitbucket.org/Ioncannon/project-meteor-server), the server this project builds on; the few parts that need a newer server say so. One thing to change there first: the Lobby and World Servers of the original both name their log file `map.log`, while the manager looks for `lobby.log` and `world.log`. Change the name in `Lobby Server\NLog.config` and `World Server\NLog.config` and rebuild; until then the manager doesn't show their logs, errors and failed starts.
+The project aims to match the original game at patch 1.23b as closely as possible. What doesn't match it yet is listed in the server's own repository, which is private for now. The manager also works with your own checkout of [Project Meteor](https://bitbucket.org/Ioncannon/project-meteor-server), the server this project builds on; the few parts that need a newer server say so. The Lobby and World Servers of the original both name their log file `map.log`; the manager reads that file when there is no `lobby.log` or `world.log`.
 
 ## Requirements
 
@@ -76,7 +76,7 @@ If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed (free; `winget
 
 The installer's shortcuts are named "Zodiark Manager" so they never replace the "Zodiark Manager (own copy)" shortcuts made from the manager's **More** menu, which may point at a copy you built yourself.
 
-Uninstalling removes the manager and its shortcuts. Your settings (`ZodiarkManager.settings.xml`) and marker notes (`notes\`) stay in the install folder, so a reinstall into the same folder remembers them; delete the folder by hand to remove them too. If you updated from 1.1.0 or 1.1.1, that folder still has the old name, `FFXIV 1.0 Server Panel`: choose it in setup when you reinstall.
+Uninstalling removes the manager and the installer's shortcuts; close the manager first. Shortcuts called "Zodiark Manager (own copy)" stay, so delete them by hand. Your settings (`ZodiarkManager.settings.xml`) and marker notes (`notes\`) stay in the install folder, so a reinstall into the same folder remembers them; delete the folder by hand to remove them too. If you updated from 1.1.0 or 1.1.1, that folder still has the old name, `FFXIV 1.0 Server Panel`: type or paste its path in setup when you reinstall (**Browse** adds a `Zodiark Manager` folder to the path; delete that part). Setup refuses a folder with another program's `README.md` or `LICENSE.txt`.
 
 On first start an installed manager usually finds no server checkout near it, so it asks you to choose the server folder.
 
@@ -134,7 +134,9 @@ All of it is drawn in code. The emblem, the icon, the installer's pictures and t
   - **Rebuild needed:** shown when a server's source code is newer than its exe.
   - **`public_address` at risk:** shown on the Lobby card when it is set only in the build folder, where a rebuild erases it. The original Project Meteor doesn't have this setting, so the warning never shows there.
 - **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden. Since 1.1.1 the console opens without taking the focus in every mode, so servers can start and stop in the background while a game or another program is in front.
-- **Stopping a server** closes its console window, the same as clicking its X. A server still running after 3 seconds is killed.
+- **Stopping a server** closes its console window, the same as clicking its X. This project's Map Server then saves its players first; the original Project Meteor's doesn't do that. A server without a window of its own (started from a command prompt or a `.bat` file, or in Windows Terminal) is asked with Ctrl+Break, which it treats the same way.
+  - Still running after 10 seconds: the manager asks whether to wait longer.
+  - Can't be asked, for example because several servers share one window: the manager says so and leaves the server running. It ends a server by force only if you choose that.
 
 ### Logs
 
@@ -145,6 +147,7 @@ All of it is drawn in code. The emblem, the icon, the installer's pictures and t
   - text search (Ctrl+F; Esc clears);
   - toggles for packet dumps, the pathfinding counter, and "Could not find script for actor" lines.
 - **Auto-scroll and Pause.**
+- **Memory:** up to `MaxLogEntries` entries are kept (150,000 unless you change it). When it is full, older packet dumps and pathfinding lines go first. The log files are never touched.
 - **Copy and save:** copy selected rows, copy everything since the last marker, or save the view to a file.
 - **Markers:** type what you're about to test in the Marker box and press Enter (Ctrl+M focuses the box). The marker shows in every view and is added to the day's notes file. "Copy since marker" then copies the log of just that test.
 - **Day rollover:** the manager follows the servers' daily log folders across midnight.
@@ -172,7 +175,7 @@ A rebuild puts back each server's own `NLog.config`, with the log level it has i
 - **A card says Crashed while the server's window is still open.** The Map Server logged an unhandled exception (the FATAL entry in its log) and its console is waiting for Enter. Use Restart.
 - **Startup failed.** The server stopped at a startup error, usually the database: check that MySQL is running and check the server's `.ini` settings, then Stop and Start.
 - **World Server logs "Failed to connect".** It started before the Map Server was listening. It tries again by itself when it has something to send there, for example when a player logs in. If that doesn't help, restart World once Map is running. **Start All** avoids this.
-- **No logs appear.** Check the server folder (**More > Change server folder...**) and `BuildConfiguration` in Settings. The manager reads `<server>\bin\<BuildConfiguration>\logs\`. With the original Project Meteor, Lobby and World show nothing until you rename their log files (see [What it does](#what-it-does)).
+- **No logs appear.** Check the server folder (**More > Change server folder...**) and `BuildConfiguration` in Settings. The manager reads `<server>\bin\<BuildConfiguration>\logs\`.
 
 ## Command line
 
@@ -185,15 +188,23 @@ A rebuild puts back each server's own `NLog.config`, with the log level it has i
 
 ## Making a release
 
-1. Change the version in `src\AssemblyInfo.cs`.
+1. Change the version in `src\AssemblyInfo.cs`, and run `test.bat` (about a minute; it needs no server and shows no windows).
 2. Run `release.bat`. It builds `dist\ZodiarkManager-<version>.zip` containing `ZodiarkManager.exe`, `README.md`, `CHANGELOG.md`, `LICENSE` and the two banners.
 3. Run `build.bat` with Inno Setup 6 installed to build `dist\ZodiarkManagerSetup-<version>.exe` (see [The installer](#the-installer)).
-4. Tag the release commit `v<version>` (for example `v1.2.0`), the same scheme as Zodiark Launcher; every version from `v1.0.0` is tagged. Push the tag.
+4. Tag the release commit `v<version>` (for example `v1.2.1`), the same scheme as Zodiark Launcher; every version from `v1.0.0` is tagged. Push the tag.
 5. Make a GitHub release on that tag, attach the zip and the installer, and put their SHA-256 values in the notes. `dist\` isn't committed.
 
 ## Changes
 
-Current version: 1.2.0 (24 December 2026). Every version's changes are in [`CHANGELOG.md`](CHANGELOG.md).
+Current version: 1.2.1 (24 December 2026). Every version's changes are in [`CHANGELOG.md`](CHANGELOG.md).
+
+New in 1.2.1, all fixes:
+- **Stopping a server can no longer cost players progress.** A server started from a command prompt or a `.bat` file is now asked to close, and is left running if it can't be asked. Before, it was ended after 3 seconds without saving.
+- Start All no longer starts World when the Map Server has failed, and another server copy with the same port number no longer confuses it. Stop All also cancels an automatic restart that is due.
+- The log views keep errors and markers when the memory is full, and stay on the line you are reading.
+- A damaged settings file is kept and reported instead of being replaced with defaults.
+- The manager goes on working after a cancelled shutdown of Windows.
+- Setup doesn't overwrite another program's files, and uninstalling asks you to close the manager first.
 
 New in 1.2.0:
 - The new name, Zodiark Manager, in the window, the tray, the installer, the shortcuts and the file names. Starting, stopping and watching the servers work as before.
@@ -209,12 +220,14 @@ New in 1.2.0:
 > [!NOTE]
 > **In short:** Windows may warn about the unsigned installer, a few parts stay light-coloured, and a Visual Studio rebuild resets the log levels and leaves old scripts in place until the manager's fix is used.
 
-- **Stopping a server that was started from a command prompt or a `.bat` file can lose player progress** (1.2.0 and older). The manager can't ask such a server to close, so it ends the server after 3 seconds, and the Map Server doesn't save its players. Until a new version fixes this, close that server in its own window, or press Ctrl+C there. Servers started with the manager's own buttons close normally and save. On Windows 11 with Windows Terminal those may be affected too; that isn't tested. Until then, leave `ConsoleWindow` in Settings at Minimized.
+- **A server in the same window as other programs can't be closed from the manager,** for example three servers started with `start /b` in one `.bat` file, or a server started in PowerShell. The manager says so and leaves it running. Close it in its own window, or press Ctrl+C there.
+- **Windows 11 with Windows Terminal isn't tested.** Closing was tested in the same kind of console on Windows 10, and the server saved.
+- **The Map Server saves for at most 1.5 seconds when it closes.** That limit is in this project's server, not in the manager, and hasn't been tried with many players online.
+- **Automatic restart doesn't cover a Map Server that waits for Enter after a crash.** Its window is still open, so for the manager it is still running. Use Restart.
 - **The installer is not code-signed,** so Windows SmartScreen may warn about an unknown publisher when you run it. Choose **More info** and then **Run anyway**. Only a code-signing certificate removes this warning.
 - **Some parts stay in the light Windows style:** message boxes, tooltips, the folder and file pickers, and the drop-down list of the Level box. On Windows 10 before version 2004 the title bar stays light too, and before version 1809 the scroll bars do.
 - **Servers started as administrator can't be watched or stopped** by a manager that is not itself running as administrator (Windows does not allow it). The card says so; this is a limit, not a bug.
 - **A Visual Studio rebuild resets each server's NLog level and leaves the build folder's scripts out of date.** The manager notices. For the Map Server it offers both fixes before the next start (`CheckBeforeMapStart`), or applies them by itself when `AutoFixAfterBuild` is on (off by default; the manager must be open during the rebuild). The log levels of the Lobby and World Servers have to be set back by hand in the Maintenance box.
-- **The notice about a new Map Server build expects the log level Debug.** With Trace, the original Project Meteor's level, it suggests a fix that isn't needed, and `AutoFixAfterBuild` lowers the level to Debug.
 - **The manager checks only one thing in the server's config files.** It warns when `public_address` is set only in the Lobby Server's build folder (a rebuild erases it there; set it in `Data\lobby_config.ini`). Nothing else in the config files is checked.
 - **The stale-build check uses file times only.** It compares each exe with the newest `.cs` file of that server and of `Common Class Lib`. A checkout, merge or branch switch that rewrites `.cs` files flags the build as stale even when the code didn't change. Changes to other files (`.csproj`, `.bat`, scripts) are not counted.
 

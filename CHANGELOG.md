@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.2.1 (2026-12-24)
+
+Fixes from a check of the whole program. The first one can cost players progress, in every version before this one.
+
+### Starting and stopping
+
+- **A server that can't be asked to close is no longer ended by force.** Up to 1.2.0 the manager ended every server that was still running 3 seconds after **Stop**. A server started from a command prompt or a `.bat` file has no window of its own, so it never got the request to close, and the Map Server did not save its players. Now such a server is asked with Ctrl+Break, which the servers treat like a click on their window's X. If that isn't possible either, for example because several servers share one window, the manager says so and leaves the server running. Ending it by force is a question of its own, and "No" is the default answer. This holds for Stop, Stop All, Restart and Restart All; the last two start nothing while a server they should have stopped is still running.
+- A server that was asked to close gets 10 seconds instead of 3. If it is still running then, the manager asks whether to wait longer and never ends it by itself. A question brings the window back if it is in the tray.
+- **Start All** ends as soon as the Map Server fails. Before, it waited for the whole `StartupTimeoutSeconds`, and it started the World Server against a Map Server that had crashed.
+- Ports are matched to the process that uses them. Before, another program or another server copy with the same port number at a different address made a server look ready, and **Start All** started World too early.
+- A server copy in another folder is no longer taken for this one while it is just starting or when it runs as administrator. A server folder written with forward slashes works.
+- **Stop All** cancels an automatic restart that is about to happen. A restart that comes due during another start or stop waits for its end instead of being dropped.
+- Only one start or stop runs at a time, also while a question is open. A second one is noted in the log view instead of being ignored without a word.
+- A Map Server that had already crashed, or a server that had failed to start, before the manager was opened is shown that way.
+- Closing the manager from the tray while a question is open no longer starts the Map Server.
+- When a shutdown of Windows is cancelled, the manager goes on working. Before, it stopped watching the servers and its tray icon was gone.
+
+### Logs
+
+- Older packet dumps and pathfinding lines leave the memory first. Before, a busy day at log level Debug pushed errors and markers out of the view.
+- When old entries leave the memory, the view, the selection and the text below it stay where they are, and a paused view doesn't change.
+- **Select all** no longer fails while lines arrive, and takes no time in a long log.
+- Errors are counted while the Errors tab is paused.
+- "Find entries like this one" works on event blocks, and "Copy since marker" gives a plain message when there is nothing to copy.
+- A game crash is reported once, and not again when another game client is closed within two minutes.
+- With the original Project Meteor, whose Lobby and World Servers write their logs under the name `map.log`, those logs are read too. Letters outside plain English are shown correctly.
+- The log folder's name is right on a Windows set to a calendar other than the Gregorian one.
+
+### Settings, scripts and log level
+
+- A settings file that is damaged is kept as `ZodiarkManager.settings.xml.unreadable` and no longer replaced with default settings without a word. If another program is using the file, the manager says so and changes nothing.
+- Paths with quotes around them, or with characters that can't be in a path, no longer make the manager fail every second.
+- The window comes back in the right place on a monitor to the left of or above the main one, and maximized after it was in the tray.
+- The automatic script sync leaves files alone that are newer in the Map Server's build folder, and names them. A failed copy is an error with a question instead of a line in the log.
+- The log level is read and written past lines that are only comments, every other byte of the config stays as it is, and Trace counts as detailed logging as Debug does.
+- Shortcuts made from the **More** menu work for folders with letters of any language, and an existing "(own copy)" shortcut to another copy is left alone.
+
+### Installer and tools
+
+- Setup refuses a folder with another program's `README.md`, `CHANGELOG.md`, `LICENSE.txt` or banners, which it used to overwrite.
+- Uninstalling asks you to close the manager first. Before, it left the program behind if it was open.
+- `--selftest` and `--smoke` return an error when something failed. The build stops when the icon can't be drawn.
+- New: `test.bat` compiles and runs the program's tests (93 checks), with stand-in programs in place of the servers.
+
 ## 1.2.0 (2026-12-24)
 
 - **New name: Zodiark Manager**, before "FFXIV 1.0 Server Panel". The project is renamed to avoid a conflict with an earlier FFXIV 1.23b server emulator that is already called SeventhUmbral (jpd002/SeventhUmbral). The new name is in the window title, banner, tray, message boxes, installer, shortcuts and the list of installed apps. The repository is now `zodiark-manager` (the old address forwards), and Calamity Launcher is now Zodiark Launcher.
