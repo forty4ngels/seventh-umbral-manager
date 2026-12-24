@@ -8,5 +8,5 @@ if not exist obj mkdir obj
 "%CSC%" /nologo /target:exe /main:ZodiarkManager.Tests /out:obj\tests.exe ^
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Xml.dll ^
   src\*.cs tests\*.cs
-if errorlevel 1 exit /b 1
+if not "%errorlevel%"=="0" exit /b 1
 obj\tests.exe
