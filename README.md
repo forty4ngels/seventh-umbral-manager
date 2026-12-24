@@ -190,7 +190,7 @@ Current version: 1.1.0 (17 December 2026): a new look with no change to what the
 
 Since 1.1.0, not yet in a release:
 - Server consoles open without taking the focus, in every console mode: a server started or restarted from the panel no longer pulls the window in front (a game, for example) away. If this way of starting fails, the panel starts the server the old way. Not yet tested with a game in front.
-- [`docs/Not_Retail_Exact.md`](docs/Not_Retail_Exact.md): the public list of what on the servers isn't retail-exact yet, with a high-confidence section; last updated 23 December 2026.
+- [`docs/Not_Retail_Exact.md`](docs/Not_Retail_Exact.md): the public list of what on the servers isn't retail-exact yet, with a high-confidence section; last updated 24 December 2026.
 - The README banner, drawn by the panel (`--makebanner`).
 
 ## Known issues
