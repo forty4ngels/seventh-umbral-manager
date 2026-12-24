@@ -44,6 +44,8 @@ Fixes from a check of the whole program. The first one can cost players progress
 - `--selftest` and `--smoke` return an error when something failed. The build stops when the icon can't be drawn.
 - New: `test.bat` compiles and runs the program's tests (93 checks), with stand-in programs in place of the servers.
 
+Tested with stand-in programs in place of the servers, and with installers built under a test ID: updating over 1.2.0 while it was open (settings and notes kept), a new installation, a folder with other files, and uninstalling with the manager open and closed. Not tested: real servers, many players online, a server that runs as administrator, and Windows 11.
+
 ## 1.2.0 (2026-12-24)
 
 - **New name: Zodiark Manager**, before "FFXIV 1.0 Server Panel". The project is renamed to avoid a conflict with an earlier FFXIV 1.23b server emulator that is already called SeventhUmbral (jpd002/SeventhUmbral). The new name is in the window title, banner, tray, message boxes, installer, shortcuts and the list of installed apps. The repository is now `zodiark-manager` (the old address forwards), and Calamity Launcher is now Zodiark Launcher.
