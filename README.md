@@ -209,6 +209,7 @@ New in 1.2.0:
 > [!NOTE]
 > **In short:** Windows may warn about the unsigned installer, a few parts stay light-coloured, and a Visual Studio rebuild resets the log levels and leaves old scripts in place until the manager's fix is used.
 
+- **Stopping a server that was started from a command prompt or a `.bat` file can lose player progress** (1.2.0 and older). The manager can't ask such a server to close, so it ends the server after 3 seconds, and the Map Server doesn't save its players. Until a new version fixes this, close that server in its own window, or press Ctrl+C there. Servers started with the manager's own buttons close normally and save. On Windows 11 with Windows Terminal those may be affected too; that isn't tested. Until then, leave `ConsoleWindow` in Settings at Minimized.
 - **The installer is not code-signed,** so Windows SmartScreen may warn about an unknown publisher when you run it. Choose **More info** and then **Run anyway**. Only a code-signing certificate removes this warning.
 - **Some parts stay in the light Windows style:** message boxes, tooltips, the folder and file pickers, and the drop-down list of the Level box. On Windows 10 before version 2004 the title bar stays light too, and before version 1809 the scroll bars do.
 - **Servers started as administrator can't be watched or stopped** by a manager that is not itself running as administrator (Windows does not allow it). The card says so; this is a limit, not a bug.
