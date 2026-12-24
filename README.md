@@ -222,7 +222,7 @@ New in 1.2.0:
 
 - **A server in the same window as other programs can't be closed from the manager,** for example three servers started with `start /b` in one `.bat` file, or a server started in PowerShell. The manager says so and leaves it running. Close it in its own window, or press Ctrl+C there.
 - **Windows 11 with Windows Terminal isn't tested.** Closing was tested in the same kind of console on Windows 10, and the server saved.
-- **The Map Server saves for at most 1.5 seconds when it closes.** That limit is in this project's server, not in the manager, and hasn't been tried with many players online.
+- **A Map Server that closes has only a few seconds to save its players.** Windows itself ends a program about 5 seconds after its window is closed. This hasn't been tried with many players online.
 - **Automatic restart doesn't cover a Map Server that waits for Enter after a crash.** Its window is still open, so for the manager it is still running. Use Restart.
 - **The installer is not code-signed,** so Windows SmartScreen may warn about an unknown publisher when you run it. Choose **More info** and then **Run anyway**. Only a code-signing certificate removes this warning.
 - **Some parts stay in the light Windows style:** message boxes, tooltips, the folder and file pickers, and the drop-down list of the Level box. On Windows 10 before version 2004 the title bar stays light too, and before version 1809 the scroll bars do.
