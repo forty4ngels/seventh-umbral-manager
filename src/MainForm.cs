@@ -1359,6 +1359,7 @@ namespace ZodiarkManager
             TableLayoutPanel t = new TableLayoutPanel();
             t.Dock = DockStyle.Fill;
             t.ColumnCount = 1;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f)); // as wide as the card, so the buttons wrap in a narrow one
             t.RowCount = 6;
             for (int i = 0; i < 5; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             t.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
@@ -1389,6 +1390,7 @@ namespace ZodiarkManager
             noticeLabel.ForeColor = Theme.Amber;
             noticeLabel.Margin = new Padding(0, 4, 0, 4);
             t.Controls.Add(noticeLabel, 0, 3);
+            t.SizeChanged += delegate { noticeLabel.MaximumSize = new Size(Math.Max(100, Math.Min(320, t.ClientSize.Width - noticeLabel.Margin.Horizontal)), 0); };
 
             FlowLayoutPanel b1 = new FlowLayoutPanel();
             b1.AutoSize = true;

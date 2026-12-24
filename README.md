@@ -199,7 +199,7 @@ New in 1.2.0:
 - The new name, Zodiark Manager, in the window, the tray, the installer, the shortcuts and the file names. Starting, stopping and watching the servers work as before.
 - New art, drawn for the project: the Zodiark emblem as the icon and at the top of the window, and violet and silver instead of navy and gold (see [The look](#the-look)).
 - The program always shows its own icon, never the game's.
-- In a narrow window no button is covered any more.
+- In a narrow window the command bar's buttons no longer cover each other, and the server cards' buttons and notices wrap.
 - Updating over 1.1.0 or 1.1.1 keeps the settings and replaces the old program file and shortcuts (see [Updating](#updating-from-ffxiv-10-server-manager)).
 
 1.1.1 (24 December 2026): server consoles open without taking the focus. 1.1.0 (17 December 2026): the new look (see [The look](#the-look)) and the installer (see [The installer](#the-installer)).
