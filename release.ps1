@@ -16,7 +16,10 @@ New-Item -ItemType Directory -Force $stage | Out-Null
     'src\*.cs'
 if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 
-Copy-Item README.md, LICENSE $stage
+Copy-Item README.md, CHANGELOG.md, LICENSE $stage
+# The README shows this picture
+New-Item -ItemType Directory -Force "$stage\docs" | Out-Null
+Copy-Item docs\banner.png "$stage\docs"
 $version = (Get-Item "$stage\ServerPanel.exe").VersionInfo.ProductVersion
 $zip = "dist\ServerPanel-$version.zip"
 Compress-Archive -Path "$stage\*" -DestinationPath $zip -Force

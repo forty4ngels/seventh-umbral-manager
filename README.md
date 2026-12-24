@@ -181,7 +181,7 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 ## Making a release
 
 1. Change the version in `src\AssemblyInfo.cs`.
-2. Run `release.bat`. It builds `dist\ServerPanel-<version>.zip` containing `ServerPanel.exe`, `README.md` and `LICENSE`. The release exe is built without the game icon.
+2. Run `release.bat`. It builds `dist\ServerPanel-<version>.zip` containing `ServerPanel.exe`, `README.md`, `CHANGELOG.md`, `LICENSE` and `docs\banner.png`. The release exe is built without the game icon.
 3. Run `build.bat` with Inno Setup 6 installed to build `dist\ServerPanelSetup-<version>.exe` (see [The installer](#the-installer)).
 4. Tag the release commit `v<version>` (for example `v1.1.0`), the same scheme as Calamity Launcher; every version from `v1.0.0` is tagged. Push the tag.
 5. Make a GitHub release on that tag and attach the zip and the installer. `dist\` isn't committed.
@@ -193,6 +193,7 @@ Current version: 1.1.0 (17 December 2026): a new look with no change to what the
 Since 1.1.0, not yet in a release:
 - Server consoles open without taking the focus, in every console mode: a server started or restarted from the panel no longer pulls the window in front (a game, for example) away. If this way of starting fails, the panel starts the server the old way. Not yet tested with a game in front.
 - The README banner, drawn by the panel (`--makebanner`).
+- The zip and the installer also contain `CHANGELOG.md` and the banner, so the README's picture and changelog link work in the download.
 
 ## Known issues
 
