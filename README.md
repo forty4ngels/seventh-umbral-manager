@@ -199,7 +199,7 @@ A rebuild puts back each server's own `NLog.config`, with the log level it has i
 Current version: 1.2.1 (24 December 2026). Every version's changes are in [`CHANGELOG.md`](CHANGELOG.md).
 
 New in 1.2.1, all fixes:
-- **Stopping a server can no longer cost players progress.** A server started from a command prompt or a `.bat` file is now asked to close, and is left running if it can't be asked. Before, it was ended after 3 seconds without saving.
+- **The manager no longer ends a server that it couldn't ask to close.** A server started from a command prompt or a `.bat` file is now asked, so that it saves its players, and is left running if it can't be asked. Before, it was ended after 3 seconds without saving.
 - Start All no longer starts World when the Map Server has failed, and another server copy with the same port number no longer confuses it. Stop All also cancels an automatic restart that is due.
 - The log views keep errors and markers when the memory is full, and stay on the line you are reading.
 - A damaged settings file is kept and reported instead of being replaced with defaults.
