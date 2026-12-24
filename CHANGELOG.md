@@ -6,8 +6,8 @@ Fixes from a check of the whole program. The first one can cost players progress
 
 ### Starting and stopping
 
-- **A server that can't be asked to close is no longer ended by force.** Up to 1.2.0 the manager ended every server that was still running 3 seconds after **Stop**. A server started from a command prompt or a `.bat` file has no window of its own, so it never got the request to close, and the Map Server did not save its players. Now such a server is asked with Ctrl+Break, which the servers treat like a click on their window's X. If that isn't possible either, for example because several servers share one window, the manager says so and leaves the server running. Ending it by force is a question of its own, and "No" is the default answer. This holds for Stop, Stop All, Restart and Restart All; the last two start nothing while a server they should have stopped is still running.
-- A server that was asked to close gets 10 seconds instead of 3. If it is still running then, the manager asks whether to wait longer and never ends it by itself. A question brings the window back if it is in the tray.
+- **A server that can't be asked to close is no longer ended by force.** Up to 1.2.0 the manager ended every server that was still running 3 seconds after **Stop**. A server started from a command prompt or a `.bat` file has no window of its own, so it never got the request to close, and the Map Server did not save its players. Now such a server is asked with Ctrl+Break, which this project's servers treat like a click on their window's X. If that isn't possible either, for example because several servers share one window, the manager says so and leaves the server running. Ending it by force is a question of its own, and "No" is the default answer. This holds for Stop, Stop All, Restart and Restart All; the last two start nothing while a server they should have stopped is still running.
+- The manager waits 10 seconds instead of 3 for a server to close. If it is still running then, the manager asks whether to wait longer and never ends it by itself. One limit stays: a server that the manager started is closed by its window, and Windows itself ends it about 5 seconds later, saved or not. A question brings the window back if it is in the tray.
 - **Start All** ends as soon as the Map Server fails. Before, it waited for the whole `StartupTimeoutSeconds`, and it started the World Server against a Map Server that had crashed.
 - Ports are matched to the process that uses them. Before, another program or another server copy with the same port number at a different address made a server look ready, and **Start All** started World too early.
 - A server copy in another folder is no longer taken for this one while it is just starting or when it runs as administrator. A server folder written with forward slashes works.
@@ -42,7 +42,7 @@ Fixes from a check of the whole program. The first one can cost players progress
 - Setup refuses a folder with another program's `README.md`, `CHANGELOG.md`, `LICENSE.txt` or banners, which it used to overwrite.
 - Uninstalling asks you to close the manager first. Before, it left the program behind if it was open.
 - `--selftest` and `--smoke` return an error when something failed. The build stops when the icon can't be drawn.
-- New: `test.bat` compiles and runs the program's tests (93 checks), with stand-in programs in place of the servers.
+- New: `test.bat` compiles and runs the program's tests (94 checks), with stand-in programs in place of the servers.
 
 Tested with stand-in programs in place of the servers, and with installers built under a test ID: updating over 1.2.0 while it was open (settings and notes kept), a new installation, a folder with other files, and uninstalling with the manager open and closed. Not tested: real servers, many players online, a server that runs as administrator, and Windows 11.
 

@@ -1023,6 +1023,7 @@ namespace ZodiarkManager
         {
             foreach (ServerController c in ordered)
             {
+                if (IsDisposed) return; // the manager was closed meanwhile: the other servers keep running
                 if (!c.IsAlive) { CancelRestarts(new[] { c }); continue; }
                 Process process = c.Proc;
                 store.AddPanel(c.Key, LogLevel.Info, "Stopping " + c.Key + " Server...", EntryKind.Panel);
@@ -1035,7 +1036,7 @@ namespace ZodiarkManager
                     if (!Visible) RestoreFromTray();
                     DialogResult d = MessageBox.Show(this, c.Key + " Server was asked to close, but it is still running" +
                         (c.Key == "Map" ? ". It may still be saving its players." : ".") +
-                        "\n\nYes: wait another " + StopWaitMs / 1000 + " seconds.\nNo: leave it running.\n\nTo end it by force, choose No and use Windows' Task Manager" +
+                        "\n\nYes: wait another " + StopWaitMs / 1000 + " seconds.\nNo: leave it running.\n\nIf somebody clicked into its window, it may be standing still (its title starts with \"Select\"): press Esc there first.\n\nTo end it by force, choose No and use Windows' Task Manager" +
                         (c.Key == "Map" ? "; what players did since they were last saved is then lost." : "."),
                         "Stop " + c.Key + " Server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                     if (d != DialogResult.Yes || IsDisposed) break;
@@ -1044,6 +1045,7 @@ namespace ZodiarkManager
                 // The question can stay open for a long time: whatever happened to this process meanwhile counts.
                 bool kill = r == StopResult.NotAsked && !IsDisposed && AskToKill(c);
                 if (process.HasExited) { r = StopResult.Stopped; kill = false; } // closed while the question was open
+                if (IsDisposed) return; // the manager was closed meanwhile: the other servers keep running
                 if (kill && await Task.Run(() => cc.Kill(process)))
                 {
                     r = StopResult.Stopped;

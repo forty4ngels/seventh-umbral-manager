@@ -134,9 +134,11 @@ All of it is drawn in code. The emblem, the icon, the installer's pictures and t
   - **Rebuild needed:** shown when a server's source code is newer than its exe.
   - **`public_address` at risk:** shown on the Lobby card when it is set only in the build folder, where a rebuild erases it. The original Project Meteor doesn't have this setting, so the warning never shows there.
 - **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden. Since 1.1.1 the console opens without taking the focus in every mode, so servers can start and stop in the background while a game or another program is in front.
-- **Stopping a server** closes its console window, the same as clicking its X. This project's Map Server then saves its players first; the original Project Meteor's doesn't do that. A server without a window of its own (started from a command prompt or a `.bat` file, or in Windows Terminal) is asked with Ctrl+Break, which it treats the same way.
-  - Still running after 10 seconds: the manager asks whether to wait longer.
+- **Stopping a server** closes its console window, the same as clicking its X. This project's Map Server then saves its players first; the original Project Meteor's doesn't do that. A server that the manager didn't start since it was opened is asked with Ctrl+Break instead, which this project's servers treat the same way.
+  - Closed by its window: Windows itself ends the server about 5 seconds later, even if it is still saving, and the manager then says "stopped".
+  - Asked with Ctrl+Break: there is no such limit. If the server is still running after 10 seconds, the manager asks whether to wait longer.
   - Can't be asked, for example because several servers share one window: the manager says so and leaves the server running. It ends a server by force only if you choose that.
+  - Started from a `.bat` file or a command prompt: that window can stay open after the server has closed, for example with the question "Terminate batch job (Y/N)?". You can close it.
 
 ### Logs
 
@@ -221,7 +223,7 @@ New in 1.2.0:
 > **In short:** Windows may warn about the unsigned installer, a few parts stay light-coloured, and a Visual Studio rebuild resets the log levels and leaves old scripts in place until the manager's fix is used.
 
 - **A server in the same window as other programs can't be closed from the manager,** for example three servers started with `start /b` in one `.bat` file, or a server started in PowerShell. The manager says so and leaves it running. Close it in its own window, or press Ctrl+C there.
-- **Windows 11 with Windows Terminal isn't tested.** Closing was tested in the same kind of console on Windows 10, and the server saved.
+- **Windows 11 with Windows Terminal isn't tested.** Closing was tested in the same kind of console on Windows 10 with a stand-in for the server, which did its saving.
 - **A Map Server that closes has only a few seconds to save its players.** Windows itself ends a program about 5 seconds after its window is closed. This hasn't been tried with many players online.
 - **Automatic restart doesn't cover a Map Server that waits for Enter after a crash.** Its window is still open, so for the manager it is still running. Use Restart.
 - **The installer is not code-signed,** so Windows SmartScreen may warn about an unknown publisher when you run it. Choose **More info** and then **Run anyway**. Only a code-signing certificate removes this warning.
@@ -234,7 +236,7 @@ New in 1.2.0:
 
 Apart from these, no open bugs are known in the manager itself as of 24 December 2026.
 
-1.2.1 was tested that day with stand-in programs in place of the servers. The 93 checks of `test.bat` cover stopping servers that were started in different ways, Start All, Stop All and Restart All, crashes, automatic restart, the log views, settings, scripts and shortcuts. Installers built under a test ID were tried too: updating over 1.2.0 while it was open, a new installation, a folder with other files, and uninstalling. 1.2.1 has not been tested with real servers, with many players online, with a server that runs as administrator, or on Windows 11.
+1.2.1 was tested that day with stand-in programs in place of the servers. The 94 checks of `test.bat` cover stopping servers that were started in different ways, Start All, Stop All and Restart All, crashes, automatic restart, the log views, settings, scripts and shortcuts. Installers built under a test ID were tried too: updating over 1.2.0 while it was open, a new installation, a folder with other files, and uninstalling. 1.2.1 has not been tested with real servers, with many players online, with a server that runs as administrator, or on Windows 11.
 
 1.2.0 was tested the same day with stand-in programs in place of the servers: updating over 1.1.0 and 1.1.1, Start All, Stop All, window widths from 1000 to 1400 pixels, and picking up servers that were already running. It has not yet been tested with real servers, or with a game in front while they start. 1.1.1 was tested the same day beside a checkout of the original Project Meteor code: it found the checkout on first start, opened, and read its log levels and scripts; with no checkout nearby it asked for the folder. No servers were started in that test, so starting and stopping real servers was last tested with 1.1.0. A fuller check of 1.1.0 on 20 December, against this project's server build: it builds with no warnings and passes its self-test. With MySQL stopped, **Start All** warned that the database was not reachable before starting anything. With MySQL running, all three servers were listening within 7 seconds, and **Stop All** stopped them in 2 seconds. A manager opened while the servers were running picked them up. The two warnings added in 1.0.3 were checked after a real rebuild on 17 December, and both correctly stayed off: the exes were newer than every `.cs` file, and `public_address` was set in both copies of `lobby_config.ini`. Neither warning has yet been seen to switch on in real use.
 

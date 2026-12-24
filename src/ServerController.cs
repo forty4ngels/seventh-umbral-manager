@@ -251,7 +251,8 @@ namespace ZodiarkManager
         }
 
         // Blocking: run it off the UI thread. Asks the server to close, the same as a click on its window's X, and waits
-        // for it. Never ends a server by force: see Kill.
+        // for it. Never ends a server by force: see Kill. But after a click on the X Windows itself ends it about 5 seconds
+        // later, saved or not, and that can't be told from a server that closed by itself.
         public StopResult Stop(int waitMs)
         {
             StopRequested = true; // also if it has just ended by itself: a stopped server isn't restarted

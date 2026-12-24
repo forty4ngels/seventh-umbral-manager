@@ -577,6 +577,21 @@ namespace ZodiarkManager
             Check("a cancelled Windows shutdown leaves the manager working", !f.IsDisposed && ((System.Windows.Forms.Timer)Get(f, "pollTimer")).Enabled && ((System.Windows.Forms.Timer)Get(f, "uiTimer")).Enabled && ((NotifyIcon)Get(f, "tray")).Visible);
             f.Close();
             Check("closing the window ends it", f.IsDisposed && !((System.Windows.Forms.Timer)Get(f, "pollTimer")).Enabled);
+
+            // Closing the manager while Stop All asks about the first server
+            Mode(root, "World", "deaf");
+            Mode(root, "Map", "normal");
+            f = Open();
+            Cmd("/c \"\"" + set.ExePath(Key("World")) + "\"\"");
+            Cmd("/c \"\"" + set.ExePath(Key("Map")) + "\"\"");
+            Until(() => sv["World"].IsAlive && sv["Map"].IsAlive && Log("World").Contains("ready") && Log("Map").Contains("ready"), 10000);
+            MainForm closing = f;
+            Answer("Stop " + Key("World") + " Server", No, delegate { Answer("Zodiark Manager", Yes); closing.Close(); });
+            Call(f, "StopAll", true);
+            Application.Run(f); // as in Program.cs: closing the window ends this loop, and with it the question's
+            Until(() => false, 3000);
+            Check("closing the manager during Stop All leaves the other servers running", f.IsDisposed && !Busy(f) && sv["Map"].IsAlive && !Log("Map").Contains("saving"));
+            KillStandIns();
             database.Stop();
         }
 
