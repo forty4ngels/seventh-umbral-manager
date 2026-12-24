@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 (2026-12-24)
 
 - Server consoles open without taking the focus. Minimized starts them minimized and Normal at normal size, both without activating the window (`CreateProcess` with `SW_SHOWMINNOACTIVE` or `SW_SHOWNOACTIVATE`); Hidden is unchanged. Before, Minimized and Normal made the new console the active window, which pulled a game in front out of focus. If `CreateProcess` fails (for example for an exe that must run as administrator), the panel starts the server through the shell as before. The help text of `ConsoleWindow` in Settings says this too, and explains the servers' own `quiet_start` setting.
 - README banner (`docs\banner.png`): the panel's icon, the "Server Panel" wordmark, a light for each server and the caption "for Project Meteor · FINAL FANTASY XIV 1.23b private servers", drawn by the panel's own artwork code. `ServerPanel.exe --makebanner <file>` draws it again.
 - The release zip and the installer also contain `CHANGELOG.md` and `docs\banner.png`, which the README links to.
+- README: no links to the project's private server repository, a link to Project Meteor, and notes on the parts that need a newer server than the original Project Meteor.
+- Tested: builds with no warnings; the self-test passes. First start with a checkout of the original Project Meteor code beside the panel (found and opened, log levels and scripts read) and with none (asks for the folder). An installer built the same way, but under a test name and ID, put in the panel, README, changelog, licence and banner, and removed them all again. Not tested: starting and stopping servers with the finished 1.1.1, a game in front while a server starts, and upgrading an installed 1.1.0.
 
 ## 1.1.0 (2026-12-17)
 

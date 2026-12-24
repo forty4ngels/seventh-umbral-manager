@@ -4,14 +4,14 @@
 
 **One window to start, stop and watch the three servers of a FINAL FANTASY XIV 1.0 private server.**
 
-Part of the FFXIV 1.0 restoration project: [Server](https://github.com/forty4ngels/seventh-umbral) · [Calamity Launcher](https://github.com/forty4ngels/calamity-launcher) · **Server Panel**
+Part of the FFXIV 1.0 restoration project: Server (private for now) · [Calamity Launcher](https://github.com/forty4ngels/calamity-launcher) · **Server Panel**
 
 **At a glance**
 
 - **What it is:** A Windows control panel for a Project Meteor server: Start All / Stop All in the right order, live logs, crash alerts, and the routine fixes after a rebuild.
 - **Who it's for:** Whoever runs the server on their PC. Players don't need it.
 - **Start here:** [Install](#install), then [First run](#first-run).
-- **Version:** 1.1.0 (17 December 2026, tag `v1.1.0`, on the Releases page). See [Changes](#changes).
+- **Version:** 1.1.1 (24 December 2026, tag `v1.1.1`, on the [Releases page](https://github.com/forty4ngels/seventh-umbral-manager/releases)). See [Changes](#changes).
 - **Requirements:** Windows 10 or 11, a built server checkout, MySQL ([details](#requirements)).
 - **Licence:** [MIT](#licence)
 
@@ -35,7 +35,7 @@ Part of the FFXIV 1.0 restoration project: [Server](https://github.com/forty4nge
 
 The panel starts and stops the Lobby, World and Map servers, shows all three logs live in one window, and handles the routine steps after you rebuild the server.
 
-The project aims to match the original game at patch 1.23b as closely as possible. What doesn't match it yet is listed in the server's own repository: [What isn't retail-exact](https://github.com/forty4ngels/seventh-umbral/blob/master/docs/Not_Retail_Exact.md).
+The project aims to match the original game at patch 1.23b as closely as possible. What doesn't match it yet is listed in the server's own repository, which is private for now. The panel also works with your own checkout of [Project Meteor](https://bitbucket.org/Ioncannon/project-meteor-server), the server this project builds on; the few parts that need a newer server say so.
 
 ## Requirements
 
@@ -48,12 +48,12 @@ The project aims to match the original game at patch 1.23b as closely as possibl
 
 ### Option 1: download a release
 
-1. Download `ServerPanel-<version>.zip` from the Releases page and unzip it anywhere, for example `C:\Tools\ServerPanel`.
+1. Download `ServerPanel-<version>.zip` from the [Releases page](https://github.com/forty4ngels/seventh-umbral-manager/releases) and unzip it anywhere, for example `C:\Tools\ServerPanel`.
 2. Run `ServerPanel.exe`. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
 
 ### Option 2: run the installer
 
-From version 1.1.0, run `ServerPanelSetup-<version>.exe` from the Releases page. It adds a Start Menu shortcut and an uninstaller; see [The installer](#the-installer) below. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
+From version 1.1.0, run `ServerPanelSetup-<version>.exe` from the [Releases page](https://github.com/forty4ngels/seventh-umbral-manager/releases). It adds a Start Menu shortcut and an uninstaller; see [The installer](#the-installer) below. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
 
 ### Option 3: build it yourself
 
@@ -126,8 +126,8 @@ All of it is drawn in code. Nothing comes from the game except the window icon, 
   - **Crash:** an exit you didn't request from the panel, shown with a tray notification. Optional auto-restart is limited to 3 restarts in 5 minutes.
   - **Restart needed:** shown when the server's exe was rebuilt after it started.
   - **Rebuild needed:** shown when a server's source code is newer than its exe.
-  - **`public_address` at risk:** shown on the Lobby card when it is set only in the build folder, where a rebuild erases it.
-- **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden. On `main`, not yet in 1.1.0, the console opens without taking the focus in every mode, so servers can start and stop in the background while a game or another program is in front. A server with the quiet start (not in the server's `master` yet) also minimizes its own console as it starts, so with it Normal ends up minimized too; set `quiet_start=false` in the `[Console]` section of that server's config file to keep its console at normal size.
+  - **`public_address` at risk:** shown on the Lobby card when it is set only in the build folder, where a rebuild erases it. The original Project Meteor doesn't have this setting, so the warning never shows there.
+- **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden. Since 1.1.1 the console opens without taking the focus in every mode, so servers can start and stop in the background while a game or another program is in front. If your server has a `quiet_start` setting (the original Project Meteor doesn't), it also minimizes its own console as it starts, so Normal ends up minimized too; set `quiet_start=false` in the `[Console]` section of its config file to keep the console at normal size.
 - **Stopping a server** closes its console window, the same as clicking its X. A server still running after 3 seconds is killed.
 
 ### Logs
@@ -145,7 +145,7 @@ All of it is drawn in code. Nothing comes from the game except the window icon, 
 
 ### After a rebuild
 
-A rebuild resets each server's `NLog.config` to Info and can leave the Map Server's build folder with old scripts.
+A rebuild puts back each server's own `NLog.config`, with the log level it has in the source code (Info in this project's server, Trace in the original Project Meteor), and can leave the Map Server's build folder with old scripts.
 
 - **Log level:** each server shows its file log level, with a Set Debug / Set Info button. The button edits only the logger line and keeps the file's encoding and line endings. The change applies live when the config has `autoReload`.
 - **Script sync:** compares `Data\scripts` with the Map Server's build copy. **Sync now** copies changed and missing files and never deletes anything.
@@ -165,7 +165,7 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 - **A card says the server is running as administrator.** It was started elevated (for example from Visual Studio run as administrator), so the panel can't watch or stop it. Close it and start it from the panel, or run the panel as administrator too.
 - **A card says Crashed while the server's window is still open.** The Map Server logged an unhandled exception (the FATAL entry in its log) and its console is waiting for Enter. Use Restart.
 - **Startup failed.** The server stopped at a startup error, usually the database: check that MySQL is running and check the server's `.ini` settings, then Stop and Start.
-- **World Server logs "Failed to connect".** It started before the Map Server was listening. Current servers try again by themselves when a player logs in. If that doesn't help, restart World once Map is running. **Start All** avoids this.
+- **World Server logs "Failed to connect".** It started before the Map Server was listening. It tries again by itself when it has something to send there, for example when a player logs in. If that doesn't help, restart World once Map is running. **Start All** avoids this.
 - **No logs appear.** Check the server folder (**More > Change server folder...**) and `BuildConfiguration` in Settings. The panel reads `<server>\bin\<BuildConfiguration>\logs\`.
 
 ## Command line
@@ -176,24 +176,27 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 | `ServerPanel.exe --smoke [report.txt]` | Opens the window for a few seconds, then writes a report and a screenshot. |
 | `ServerPanel.exe --extract-icon out.ico [ffxivgame.exe]` | Writes the game client's icon to `out.ico`. `build.bat` uses this. |
 | `ServerPanel.exe --makeart <folder>` | Writes the panel's own drawn icon and the installer's pictures. `build.bat` uses this. |
-| `ServerPanel.exe --makebanner <file>` | Draws the README banner (`docs\banner.png`). Not in 1.1.0. |
+| `ServerPanel.exe --makebanner <file>` | Draws the README banner (`docs\banner.png`). Since 1.1.1. |
 
 ## Making a release
 
 1. Change the version in `src\AssemblyInfo.cs`.
 2. Run `release.bat`. It builds `dist\ServerPanel-<version>.zip` containing `ServerPanel.exe`, `README.md`, `CHANGELOG.md`, `LICENSE` and `docs\banner.png`. The release exe is built without the game icon.
 3. Run `build.bat` with Inno Setup 6 installed to build `dist\ServerPanelSetup-<version>.exe` (see [The installer](#the-installer)).
-4. Tag the release commit `v<version>` (for example `v1.1.0`), the same scheme as Calamity Launcher; every version from `v1.0.0` is tagged. Push the tag.
-5. Make a GitHub release on that tag and attach the zip and the installer. `dist\` isn't committed.
+4. Tag the release commit `v<version>` (for example `v1.1.1`), the same scheme as Calamity Launcher; every version from `v1.0.0` is tagged. Push the tag.
+5. Make a GitHub release on that tag, attach the zip and the installer, and put their SHA-256 values in the notes. `dist\` isn't committed.
 
 ## Changes
 
-Current version: 1.1.0 (17 December 2026): a new look with no change to what the panel does (see [The look](#the-look)), and an installer (see [The installer](#the-installer)). Every version's changes are in [`CHANGELOG.md`](CHANGELOG.md).
+Current version: 1.1.1 (24 December 2026). Every version's changes are in [`CHANGELOG.md`](CHANGELOG.md).
 
-Since 1.1.0, not yet in a release:
+New in 1.1.1:
 - Server consoles open without taking the focus, in every console mode: a server started or restarted from the panel no longer pulls the window in front (a game, for example) away. If this way of starting fails, the panel starts the server the old way. Not yet tested with a game in front.
 - The README banner, drawn by the panel (`--makebanner`).
 - The zip and the installer also contain `CHANGELOG.md` and the banner, so the README's picture and changelog link work in the download.
+- This README no longer links to the project's private server repository, and says which parts need a newer server than the original Project Meteor.
+
+1.1.0 (17 December 2026) brought the new look (see [The look](#the-look)) and the installer (see [The installer](#the-installer)).
 
 ## Known issues
 
@@ -201,14 +204,15 @@ Since 1.1.0, not yet in a release:
 > **In short:** Windows may warn about the unsigned installer, a few parts stay light-coloured, and a Visual Studio rebuild resets the log levels and leaves old scripts in place until the panel's fix is used.
 
 - **The installer is not code-signed,** so Windows SmartScreen may warn about an unknown publisher when you run it. Choose **More info** and then **Run anyway**. Only a code-signing certificate removes this warning.
-- **Some parts stay in the light Windows style (1.1.0):** message boxes, tooltips, the folder and file pickers, and the drop-down list of the Level box. On Windows 10 before version 2004 the title bar stays light too, and before version 1809 the scroll bars do.
+- **Some parts stay in the light Windows style:** message boxes, tooltips, the folder and file pickers, and the drop-down list of the Level box. On Windows 10 before version 2004 the title bar stays light too, and before version 1809 the scroll bars do.
 - **Servers started as administrator can't be watched or stopped** by a panel that is not itself running as administrator (Windows does not allow it). The card says so; this is a limit, not a bug.
-- **A Visual Studio rebuild resets each server's NLog level to Info and leaves the build folder's scripts out of date.** The panel notices. For the Map Server it offers both fixes before the next start (`CheckBeforeMapStart`), or applies them by itself when `AutoFixAfterBuild` is on (off by default; the panel must be open during the rebuild). The log levels of the Lobby and World Servers have to be set back by hand in the Maintenance box.
+- **A Visual Studio rebuild resets each server's NLog level and leaves the build folder's scripts out of date.** The panel notices. For the Map Server it offers both fixes before the next start (`CheckBeforeMapStart`), or applies them by itself when `AutoFixAfterBuild` is on (off by default; the panel must be open during the rebuild). The log levels of the Lobby and World Servers have to be set back by hand in the Maintenance box.
+- **The notice about a new Map Server build expects the log level Debug.** With Trace, the original Project Meteor's level, it suggests a fix that isn't needed, and `AutoFixAfterBuild` lowers the level to Debug.
 - **Release builds have no game icon.** The icon is extracted from the player's own `ffxivgame.exe` at build time and is never distributed.
-- **The panel checks only one thing in the server's config files.** It warns when `public_address` is set only in the Lobby Server's build folder (a rebuild erases it there; set it in `Data\lobby_config.ini`, see the server's setup guide). Nothing else in the config files is checked.
+- **The panel checks only one thing in the server's config files.** It warns when `public_address` is set only in the Lobby Server's build folder (a rebuild erases it there; set it in `Data\lobby_config.ini`). Nothing else in the config files is checked.
 - **The stale-build check uses file times only.** It compares each exe with the newest `.cs` file of that server and of `Common Class Lib`. A checkout, merge or branch switch that rewrites `.cs` files flags the build as stale even when the code didn't change. Changes to other files (`.csproj`, `.bat`, scripts) are not counted.
 
-No open bugs are known in the panel itself as of 20 December 2026. The check below was done on 1.1.0 and does not cover the start without focus, added on 21 December. A check of 1.1.0 that day against the current server build: it builds with no warnings and passes its self-test. With MySQL stopped, **Start All** warned that the database was not reachable before starting anything. With MySQL running, all three servers were listening within 7 seconds, and **Stop All** stopped them in 2 seconds. A panel opened while the servers were running picked them up. The two warnings added in 1.0.3 were checked after a real rebuild on 17 December, and both correctly stayed off: the exes were newer than every `.cs` file, and `public_address` was set in both copies of `lobby_config.ini`. Neither warning has yet been seen to switch on in real use.
+Apart from these, no open bugs are known in the panel itself as of 24 December 2026. 1.1.1 was tested that day beside a checkout of the original Project Meteor code: it found the checkout on first start, opened, and read its log levels and scripts; with no checkout nearby it asked for the folder. No servers were started in that test, so starting and stopping were not repeated on the finished 1.1.1. A fuller check of 1.1.0 on 20 December, against this project's server build: it builds with no warnings and passes its self-test. With MySQL stopped, **Start All** warned that the database was not reachable before starting anything. With MySQL running, all three servers were listening within 7 seconds, and **Stop All** stopped them in 2 seconds. A panel opened while the servers were running picked them up. The two warnings added in 1.0.3 were checked after a real rebuild on 17 December, and both correctly stayed off: the exes were newer than every `.cs` file, and `public_address` was set in both copies of `lobby_config.ini`. Neither warning has yet been seen to switch on in real use.
 
 ## Licence
 
