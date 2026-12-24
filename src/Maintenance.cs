@@ -16,12 +16,27 @@ namespace ZodiarkManager
     {
         private static readonly Regex Rx = new Regex(@"(<logger\s+name=['""]\*['""]\s+minlevel=['""])(\w+)(['""]\s+writeTo=['""]file['""])", RegexOptions.Compiled);
 
+        // Latin-1 maps every byte to one character and back, so a file in any encoding keeps its other bytes.
+        private static readonly Encoding Bytes = Encoding.GetEncoding(28591);
+
+        // Skips lines inside comments; blanking them keeps every position.
+        private static Match Find(string text)
+        {
+            return Rx.Match(Regex.Replace(text, "<!--.*?-->", c => new string(' ', c.Length), RegexOptions.Singleline));
+        }
+
+        // True for the levels that write everything the views need.
+        public static bool IsVerbose(string level)
+        {
+            return level != null && (level.Equals("Debug", StringComparison.OrdinalIgnoreCase) || level.Equals("Trace", StringComparison.OrdinalIgnoreCase));
+        }
+
         public static string Read(string configPath)
         {
             try
             {
                 if (!File.Exists(configPath)) return null;
-                Match m = Rx.Match(File.ReadAllText(configPath));
+                Match m = Find(Bytes.GetString(File.ReadAllBytes(configPath)));
                 return m.Success ? m.Groups[2].Value : null;
             }
             catch (Exception) { return null; }
@@ -31,26 +46,24 @@ namespace ZodiarkManager
         public static bool Write(string configPath, string level, out string error)
         {
             error = null;
+            string tmp = configPath + ".tmp";
             try
             {
-                byte[] raw = File.ReadAllBytes(configPath);
-                bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
-                string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
-                Match m = Rx.Match(text);
+                string text = Bytes.GetString(File.ReadAllBytes(configPath));
+                Match m = Find(text);
                 if (!m.Success) { error = "No <logger name='*' ... writeTo='file'> line found."; return false; }
                 string updated = text.Substring(0, m.Groups[2].Index) + level + text.Substring(m.Groups[2].Index + m.Groups[2].Length);
-                byte[] body = new UTF8Encoding(false).GetBytes(updated);
                 // Write a temporary file and swap it in, so the server's autoReload never reads a half-written config.
-                string tmp = configPath + ".tmp";
-                using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))
-                {
-                    if (bom) fs.Write(new byte[] { 0xEF, 0xBB, 0xBF }, 0, 3);
-                    fs.Write(body, 0, body.Length);
-                }
+                File.WriteAllBytes(tmp, Bytes.GetBytes(updated));
                 File.Replace(tmp, configPath, null);
                 return true;
             }
-            catch (Exception ex) { error = ex.Message; return false; }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                try { if (File.Exists(configPath)) File.Delete(tmp); } catch (Exception) { }
+                return false;
+            }
         }
 
         public static bool AutoReload(string configPath)
@@ -65,6 +78,7 @@ namespace ZodiarkManager
         public int SourceFiles;
         public List<string> Changed = new List<string>();      // differs from the build copy
         public List<string> Missing = new List<string>();      // not in the build folder
+        public List<string> NewerInBuild = new List<string>(); // those of Changed whose build copy is the newer one (edited there?)
         public List<string> ExtraInBuild = new List<string>(); // only in the build folder (reported, never deleted)
         public string Error;
         public DateTime CheckedAt;
@@ -109,17 +123,20 @@ namespace ZodiarkManager
                     FileInfo b = new FileInfo(other);
                     if (!b.Exists) { r.Missing.Add(rel); continue; }
 
+                    bool newer = b.LastWriteTimeUtc > a.LastWriteTimeUtc;
                     Stamp st;
                     if (cache.TryGetValue(rel, out st) && st.Len1 == a.Length && st.Len2 == b.Length && st.T1 == a.LastWriteTimeUtc && st.T2 == b.LastWriteTimeUtc)
                     {
-                        if (!st.Equal) r.Changed.Add(rel);
+                        if (!st.Equal) { r.Changed.Add(rel); if (newer) r.NewerInBuild.Add(rel); }
                         continue;
                     }
-                    bool eq = a.Length == b.Length && SameBytes(f, other);
+                    bool eq;
+                    try { eq = a.Length == b.Length && SameBytes(f, other); }
+                    catch (Exception) { r.Changed.Add(rel); continue; } // locked for a moment: compare again next time
                     st = new Stamp();
                     st.Len1 = a.Length; st.Len2 = b.Length; st.T1 = a.LastWriteTimeUtc; st.T2 = b.LastWriteTimeUtc; st.Equal = eq;
                     cache[rel] = st;
-                    if (!eq) r.Changed.Add(rel);
+                    if (!eq) { r.Changed.Add(rel); if (newer) r.NewerInBuild.Add(rel); }
                 }
                 foreach (string f in Directory.GetFiles(dst, "*", SearchOption.AllDirectories))
                 {
@@ -132,20 +149,17 @@ namespace ZodiarkManager
 
         private static bool SameBytes(string p1, string p2)
         {
-            try
-            {
-                byte[] a = File.ReadAllBytes(p1);
-                byte[] b = File.ReadAllBytes(p2);
-                if (a.Length != b.Length) return false;
-                for (int i = 0; i < a.Length; i++)
-                    if (a[i] != b[i]) return false;
-                return true;
-            }
-            catch (Exception) { return false; }
+            byte[] a = File.ReadAllBytes(p1);
+            byte[] b = File.ReadAllBytes(p2);
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+                if (a[i] != b[i]) return false;
+            return true;
         }
 
         // Copies changed and missing files from the source to the build folder. Returns the files copied.
-        public List<string> Sync(string src, string dst, out string error)
+        // With keepNewer, files whose build copy is the newer one are left alone.
+        public List<string> Sync(string src, string dst, bool keepNewer, out string error)
         {
             error = null;
             List<string> copied = new List<string>();
@@ -153,6 +167,7 @@ namespace ZodiarkManager
             if (r.Error != null) { error = r.Error; return copied; }
             List<string> todo = new List<string>(r.Changed);
             todo.AddRange(r.Missing);
+            if (keepNewer) todo.RemoveAll(r.NewerInBuild.Contains);
             foreach (string rel in todo)
             {
                 try

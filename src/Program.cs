@@ -49,7 +49,11 @@ namespace ZodiarkManager
                     return 1;
                 }
 
-                Settings settings = LoadSettings(settingsPath, oldSettingsPath);
+                string usedPath = File.Exists(settingsPath) || !File.Exists(oldSettingsPath) ? settingsPath : oldSettingsPath;
+                string loadError;
+                bool locked;
+                Settings settings = Settings.Load(usedPath, out loadError, out locked);
+                if (loadError != null && !smoke && !SettingsUnreadable(usedPath, loadError, locked)) return 1;
                 if (!smoke && !Settings.IsServerRoot(settings.ServerRoot))
                 {
                     if (!ChooseServerRoot(settings, true)) return 1;
@@ -62,7 +66,7 @@ namespace ZodiarkManager
                 if (!smoke)
                 {
                     // Only now, when this start goes through: until then the older version may still change its settings.
-                    if (!File.Exists(settingsPath) && File.Exists(oldSettingsPath))
+                    if (loadError == null && !File.Exists(settingsPath) && File.Exists(oldSettingsPath))
                     {
                         try { File.Copy(oldSettingsPath, settingsPath, false); }
                         catch (Exception) { } // the settings are loaded, and are saved when the window closes
@@ -91,6 +95,29 @@ namespace ZodiarkManager
         private static Settings LoadSettings(string settingsPath, string oldSettingsPath)
         {
             return Settings.Load(File.Exists(settingsPath) || !File.Exists(oldSettingsPath) ? settingsPath : oldSettingsPath);
+        }
+
+        // The settings file is there but can't be used. Going on would replace it with defaults at the next save, so a
+        // file that is only locked ends the start, and a damaged one is kept as a copy. Returns false to end the start.
+        private static bool SettingsUnreadable(string path, string error, bool locked)
+        {
+            if (locked)
+            {
+                MessageBox.Show("The settings file can't be opened, probably because another program is using it. Nothing was changed. Try again in a moment.\n\n" +
+                    path + "\n" + error, "Zodiark Manager", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            string kept = path + ".unreadable";
+            try { File.Copy(path, kept, true); }
+            catch (Exception ex)
+            {
+                MessageBox.Show("The settings file is damaged and could not be copied, so the manager won't replace it.\n\n" +
+                    path + "\n" + error + "\n" + ex.Message, "Zodiark Manager", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            MessageBox.Show("The settings file is damaged, so the manager starts with default settings. The old file is kept as:\n\n" +
+                kept + "\n\n" + error, "Zodiark Manager", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return true;
         }
 
         // First run (or the saved folder has gone): use a server checkout found near the panel, or ask for one.

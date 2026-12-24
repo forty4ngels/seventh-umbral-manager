@@ -48,6 +48,7 @@ namespace ZodiarkManager
         private int pollTick;
         private bool busy;
         private bool initialLoadDone;
+        private bool wasMaximized; // the last state that wasn't minimized
         private ScriptSyncResult lastScripts;
         private bool scriptCheckRunning;
         private DateTime mapExeTime = DateTime.MinValue;
@@ -72,10 +73,12 @@ namespace ZodiarkManager
             MinimumSize = new Size(1000, 650);
             StartPosition = FormStartPosition.Manual;
             Size = new Size(settings.WindowWidth, settings.WindowHeight);
-            if (settings.WindowX >= 0 && settings.WindowY >= 0 && IsOnScreen(new Rectangle(settings.WindowX, settings.WindowY, settings.WindowWidth, settings.WindowHeight)))
+            // -1, -1 means never saved. Other negative values are fine: a monitor to the left, or a window at the left edge.
+            if (!(settings.WindowX == -1 && settings.WindowY == -1) && IsOnScreen(new Rectangle(settings.WindowX, settings.WindowY, settings.WindowWidth, settings.WindowHeight)))
                 Location = new Point(settings.WindowX, settings.WindowY);
             else
                 StartPosition = FormStartPosition.CenterScreen;
+            wasMaximized = settings.WindowMaximized;
             if (settings.WindowMaximized) WindowState = FormWindowState.Maximized;
 
             foreach (string k in Keys3)
@@ -476,6 +479,7 @@ namespace ZodiarkManager
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            if (WindowState != FormWindowState.Minimized) wasMaximized = WindowState == FormWindowState.Maximized;
             if (WindowState == FormWindowState.Minimized && settings.MinimizeToTray && tray != null)
             {
                 Hide();
@@ -485,8 +489,9 @@ namespace ZodiarkManager
 
         private void RestoreFromTray()
         {
+            FormWindowState restore = wasMaximized ? FormWindowState.Maximized : FormWindowState.Normal;
             Show();
-            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            if (WindowState == FormWindowState.Minimized) WindowState = restore;
             Activate();
         }
 
@@ -500,7 +505,7 @@ namespace ZodiarkManager
                     return;
                 }
             }
-            settings.WindowMaximized = WindowState == FormWindowState.Maximized;
+            settings.WindowMaximized = wasMaximized;
             if (WindowState == FormWindowState.Normal)
             {
                 settings.WindowX = Left;
@@ -654,7 +659,7 @@ namespace ZodiarkManager
                 }
                 b.Enabled = true;
                 l.Text = k + ": " + lvl;
-                bool isDebug = lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase) || lvl.Equals("Trace", StringComparison.OrdinalIgnoreCase);
+                bool isDebug = NLogLevel.IsVerbose(lvl);
                 l.ForeColor = (k == "Map" && !isDebug) ? Theme.Bad : (isDebug ? Theme.Good : Theme.Text);
                 b.Text = isDebug ? "Set Info" : "Set Debug";
             }
@@ -707,7 +712,7 @@ namespace ZodiarkManager
 
             if (settings.AutoFixAfterBuild)
             {
-                if (!lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase))
+                if (!NLogLevel.IsVerbose(lvl))
                 {
                     string err;
                     msg.Append(NLogLevel.Write(settings.NLogConfigPath("Map"), "Debug", out err) ? " Log level set to Debug." : " Could not set Debug: " + err);
@@ -715,11 +720,13 @@ namespace ZodiarkManager
                 if (!r.InSync && r.Error == null)
                 {
                     string err;
-                    List<string> copied = scriptSync.Sync(settings.ScriptsSourceDir(), settings.ScriptsBuildDir(), out err);
+                    List<string> copied = scriptSync.Sync(settings.ScriptsSourceDir(), settings.ScriptsBuildDir(), true, out err);
                     msg.Append(" Synced " + copied.Count + " script(s)." + (err != null ? " Errors: " + err : ""));
+                    if (r.NewerInBuild.Count > 0)
+                        msg.Append(" Not copied, because the build folder has a newer version: " + ListOf(r.NewerInBuild, 10) + ".");
                 }
             }
-            else if (!lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase) || !r.InSync)
+            else if (!NLogLevel.IsVerbose(lvl) || !r.InSync)
             {
                 msg.Append(" Use the Maintenance box to fix (or turn on AutoFixAfterBuild in Settings).");
             }
@@ -839,7 +846,7 @@ namespace ZodiarkManager
 
             string cfg = settings.NLogConfigPath("Map");
             string lvl = NLogLevel.Read(cfg);
-            if (lvl != null && !lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase) && !lvl.Equals("Trace", StringComparison.OrdinalIgnoreCase))
+            if (lvl != null && !NLogLevel.IsVerbose(lvl))
             {
                 DialogResult r = MessageBox.Show(this,
                     "The Map Server's file log level is " + lvl + " (a rebuild resets it).\n\nSet it to Debug before starting?",
@@ -859,6 +866,11 @@ namespace ZodiarkManager
                 foreach (string f in s.Changed.Concat(s.Missing).Take(12)) sb.AppendLine("  " + f);
                 if (s.Changed.Count + s.Missing.Count > 12) sb.AppendLine("  ...");
                 sb.AppendLine();
+                if (s.NewerInBuild.Count > 0)
+                {
+                    sb.AppendLine(NewerWarning(s));
+                    sb.AppendLine();
+                }
                 if (BuildCheck.IsStale(settings, "Map"))
                 {
                     sb.AppendLine("The Map Server build is older than its source code. Rebuild it first: newer scripts can call code that the old build does not have.");
@@ -867,9 +879,21 @@ namespace ZodiarkManager
                 sb.Append("Copy them from Data\\scripts before starting?");
                 DialogResult r = MessageBox.Show(this, sb.ToString(), "Scripts out of sync", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (r == DialogResult.Cancel) return false;
-                if (r == DialogResult.Yes) SyncScripts(false);
+                if (r == DialogResult.Yes && !SyncScripts(false) &&
+                    MessageBox.Show(this, "Not all scripts could be copied (see the log).\n\nStart the Map Server anyway?", "Scripts out of sync", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                    return false;
             }
             return true;
+        }
+
+        private static string ListOf(List<string> files, int max)
+        {
+            return String.Join(", ", files.Take(max).ToArray()) + (files.Count > max ? " and " + (files.Count - max) + " more" : "");
+        }
+
+        private static string NewerWarning(ScriptSyncResult r)
+        {
+            return "The build folder has a newer version of these, probably edited there. Copying replaces it with the older one from Data\\scripts: " + ListOf(r.NewerInBuild, 10);
         }
 
         public bool StartOne(ServerController c, bool interactive)
@@ -1039,7 +1063,7 @@ namespace ZodiarkManager
         {
             string lvl = NLogLevel.Read(settings.NLogConfigPath(key));
             if (lvl == null) return;
-            bool isDebug = lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase) || lvl.Equals("Trace", StringComparison.OrdinalIgnoreCase);
+            bool isDebug = NLogLevel.IsVerbose(lvl);
             SetLogLevel(key, isDebug ? "Info" : "Debug");
         }
 
@@ -1060,27 +1084,31 @@ namespace ZodiarkManager
             RefreshMaintenance(false);
         }
 
-        private void SyncScripts(bool confirm)
+        // Returns false if not every script could be copied.
+        private bool SyncScripts(bool confirm)
         {
             ScriptSyncResult r = scriptSync.Compare(settings.ScriptsSourceDir(), settings.ScriptsBuildDir());
-            if (r.Error != null) { MessageBox.Show(this, r.Error, "Sync scripts", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+            if (r.Error != null) { MessageBox.Show(this, r.Error, "Sync scripts", MessageBoxButtons.OK, MessageBoxIcon.Error); return false; }
             if (r.InSync)
             {
                 if (confirm) MessageBox.Show(this, "Scripts are already in sync.", "Sync scripts", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 lastScripts = r;
                 UpdateScriptsLabel();
-                return;
+                return true;
             }
             if (confirm)
             {
-                if (MessageBox.Show(this, "Copy " + (r.Changed.Count + r.Missing.Count) + " script file(s) from Data\\scripts to the Map Server's build folder?\n\nFiles that exist only in the build folder are left alone.",
-                    "Sync scripts", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                if (MessageBox.Show(this, "Copy " + (r.Changed.Count + r.Missing.Count) + " script file(s) from Data\\scripts to the Map Server's build folder?\n\nFiles that exist only in the build folder are left alone." +
+                    (r.NewerInBuild.Count > 0 ? "\n\n" + NewerWarning(r) : ""),
+                    "Sync scripts", MessageBoxButtons.OKCancel, r.NewerInBuild.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.OK) return true;
             }
             string err;
-            List<string> copied = scriptSync.Sync(settings.ScriptsSourceDir(), settings.ScriptsBuildDir(), out err);
+            List<string> copied = scriptSync.Sync(settings.ScriptsSourceDir(), settings.ScriptsBuildDir(), false, out err);
             string msg = "Synced " + copied.Count + " script(s) to the build folder" + (copied.Count > 0 && copied.Count <= 10 ? ": " + String.Join(", ", copied.ToArray()) : "") + ".";
             store.AddPanel("Map", err == null ? LogLevel.Info : LogLevel.Error, msg + (err != null ? " Errors: " + err : ""), EntryKind.Panel);
+            if (confirm && err != null) MessageBox.Show(this, "Not all scripts could be copied:\n\n" + err, "Sync scripts", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             RefreshMaintenance(true);
+            return err == null;
         }
 
         private void ShowScriptDetails()
@@ -1094,6 +1122,7 @@ namespace ZodiarkManager
             sb.AppendLine("Checked " + r.CheckedAt.ToString("HH:mm:ss") + ": " + r.Describe());
             sb.AppendLine();
             Section(sb, "Changed (source differs from build)", r.Changed);
+            Section(sb, "Of these, newer in the build folder (edited there?)", r.NewerInBuild);
             Section(sb, "Missing in build", r.Missing);
             Section(sb, "Only in build (not touched by Sync)", r.ExtraInBuild);
             ShowText("Script sync details", sb.ToString());
@@ -1143,9 +1172,12 @@ namespace ZodiarkManager
             {
                 string dir = settings.NotesDir();
                 Directory.CreateDirectory(dir);
-                File.AppendAllText(Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd") + ".txt"), DateTime.Now.ToString("HH:mm:ss") + "  " + text + Environment.NewLine);
+                File.AppendAllText(Path.Combine(dir, Settings.DayName(DateTime.Now) + ".txt"), DateTime.Now.ToString("HH:mm:ss") + "  " + text + Environment.NewLine);
             }
-            catch (Exception) { }
+            catch (Exception ex)
+            {
+                store.AddPanel("Manager", LogLevel.Error, "The note is only in this view; it could not be saved to the notes folder: " + ex.Message, EntryKind.Panel);
+            }
         }
 
         private void CopyAllSinceMarker()
@@ -1174,10 +1206,10 @@ namespace ZodiarkManager
 
         private void OpenNotes()
         {
-            string dir = settings.NotesDir();
-            try { Directory.CreateDirectory(dir); }
+            string dir = settings.NotesFolder;
+            try { dir = settings.NotesDir(); Directory.CreateDirectory(dir); }
             catch (Exception ex) { MessageBox.Show(this, "Could not open the notes folder " + dir + ":\n\n" + ex.Message, "Notes", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-            string file = Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd") + ".txt");
+            string file = Path.Combine(dir, Settings.DayName(DateTime.Now) + ".txt");
             OpenPath(File.Exists(file) ? file : dir);
         }
 
@@ -1285,9 +1317,20 @@ namespace ZodiarkManager
                 f.CancelButton = cancel;
                 f.Controls.Add(grid);
                 f.Controls.Add(buttons);
-                if (f.ShowDialog(this) != DialogResult.OK) return;
+                while (true)
+                {
+                    if (f.ShowDialog(this) != DialogResult.OK) return;
+                    copy.TrimPaths();
+                    string bad = copy.InvalidPathField();
+                    if (bad == null) break;
+                    MessageBox.Show(this, bad + " contains a character that a path can't have. Correct it or press Cancel.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
+            string mapExe = settings.ExePath("Map");
             CopyInto(copy, settings);
+            // Another folder: its build isn't a new one.
+            if (settings.ExePath("Map") != mapExe)
+                try { mapExeTime = File.GetLastWriteTime(settings.ExePath("Map")); } catch (Exception) { }
             bool saved = SaveSettings(true);
             store.MaxEntries = Math.Max(10000, settings.MaxLogEntries);
             store.AddPanel("Manager", LogLevel.Info, (saved ? "Settings saved." : "Settings applied for this session only (not saved).") +

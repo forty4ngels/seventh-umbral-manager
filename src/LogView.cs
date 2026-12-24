@@ -444,6 +444,7 @@ namespace ZodiarkManager
         {
             using (SaveFileDialog d = new SaveFileDialog())
             {
+                d.RestoreDirectory = true;
                 d.Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*";
                 d.FileName = "log_" + (SourceFilter ?? (ErrorsOnly ? "errors" : "all")) + "_" + DateTime.Now.ToString("yyyy-MM-dd_HHmm") + ".txt";
                 if (d.ShowDialog(this) != DialogResult.OK) return;

@@ -219,6 +219,30 @@ namespace ZodiarkManager
         }
     }
 
+    // The servers' NLog writes the Windows code page unless its config says otherwise, and other versions write UTF-8.
+    // This reads UTF-8 and takes the bytes that aren't valid UTF-8 as the Windows code page.
+    internal sealed class LogText : DecoderFallback
+    {
+        public static Decoder GetDecoder()
+        {
+            return Encoding.GetEncoding("utf-8", EncoderFallback.ReplacementFallback, new LogText()).GetDecoder();
+        }
+
+        public override int MaxCharCount { get { return 4; } }
+        public override DecoderFallbackBuffer CreateFallbackBuffer() { return new CodePage(); }
+
+        private sealed class CodePage : DecoderFallbackBuffer
+        {
+            private string text = "";
+            private int next;
+            public override int Remaining { get { return text.Length - next; } }
+            public override bool Fallback(byte[] unknown, int index) { text = Encoding.Default.GetString(unknown); next = 0; return text.Length > 0; }
+            public override char GetNextChar() { return next < text.Length ? text[next++] : '\0'; }
+            public override bool MovePrevious() { if (next == 0) return false; next--; return true; }
+            public override void Reset() { text = ""; next = 0; }
+        }
+    }
+
     // Follows one server's daily log file, switching to the new file after midnight.
     public class LogTailer
     {
@@ -256,20 +280,20 @@ namespace ZodiarkManager
                 currentPath = path;
                 offset = -1;
                 partial.Length = 0;
-                decoder = new UTF8Encoding(false, false).GetDecoder();
+                decoder = LogText.GetDecoder();
                 skipFirstLine = false;
                 pendingInitial = rollover ? long.MaxValue : initialBytes;
             }
             return lines + ReadAppended(store, 16L * 1024 * 1024);
         }
 
-        // <root>\logs\<date>\x.log: two paths share a root when only the date folder differs.
+        // <root>\logs\<date>\x.log: two paths share a root when only the date folder differs, or the file name, which
+        // can change between lobby.log and map.log (see Settings.LogPath).
         private static bool SameLogsRoot(string a, string b)
         {
             try
             {
-                return String.Equals(Path.GetDirectoryName(Path.GetDirectoryName(a)), Path.GetDirectoryName(Path.GetDirectoryName(b)), StringComparison.OrdinalIgnoreCase)
-                    && String.Equals(Path.GetFileName(a), Path.GetFileName(b), StringComparison.OrdinalIgnoreCase);
+                return String.Equals(Path.GetDirectoryName(Path.GetDirectoryName(a)), Path.GetDirectoryName(Path.GetDirectoryName(b)), StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception) { return false; }
         }

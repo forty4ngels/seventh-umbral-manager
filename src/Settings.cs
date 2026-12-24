@@ -1,6 +1,8 @@
 using System;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
+using System.Threading;
 using System.Xml.Serialization;
 
 namespace ZodiarkManager
@@ -40,7 +42,7 @@ namespace ZodiarkManager
         [Category("3. Database"), Description("Opened by the phpMyAdmin button.")]
         public string PhpMyAdminUrl { get; set; }
 
-        [Category("4. Behaviour"), Description("How server console windows are shown when the manager starts them. In every mode the console opens without taking the focus from the window in front. A server with the quiet start minimizes its own console as it starts, so Normal ends up minimized unless quiet_start=false is set in the [Console] section of that server's config file.")]
+        [Category("4. Behaviour"), Description("How server console windows are shown when the manager starts them. In every mode the console opens without taking the focus from the window in front.")]
         public ConsoleWindowMode ConsoleWindow { get; set; }
 
         [Category("4. Behaviour"), Description("Restart a server automatically if it exits without being stopped from the manager (at most 3 times in 5 minutes).")]
@@ -185,9 +187,20 @@ namespace ZodiarkManager
             return Path.Combine(BinDir(key), key + " Server.exe");
         }
 
+        // The name of a day's log folder and notes file. The invariant culture matters: the servers always write the
+        // ordinary (Gregorian) date, while Windows set to Thai, Arabic or Persian would give another year here.
+        public static string DayName(DateTime day)
+        {
+            return day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+
         public string LogPath(string key, DateTime day)
         {
-            return Path.Combine(BinDir(key), "logs", day.ToString("yyyy-MM-dd"), key.ToLowerInvariant() + ".log");
+            string dir = Path.Combine(BinDir(key), "logs", DayName(day));
+            string own = Path.Combine(dir, key.ToLowerInvariant() + ".log");
+            // The original Project Meteor calls the log of all three servers map.log, each in its own server's folder.
+            string shared = Path.Combine(dir, "map.log");
+            return !File.Exists(own) && File.Exists(shared) ? shared : own;
         }
 
         public string NLogConfigPath(string key)
@@ -214,26 +227,77 @@ namespace ZodiarkManager
 
         public string NotesDir()
         {
-            if (!String.IsNullOrEmpty(NotesFolder)) return NotesFolder;
-            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "notes");
+            // Relative to the manager's folder, not to the current one, which a file dialog can change.
+            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, String.IsNullOrEmpty(NotesFolder) ? "notes" : NotesFolder);
+        }
+
+        private static readonly string[] PathFields = { "ServerRoot", "BuildConfiguration", "ScriptsSource", "NotesFolder" };
+
+        // Removes the quotes that Explorer's "Copy as path" adds, and spaces around a path.
+        public void TrimPaths()
+        {
+            foreach (string name in PathFields)
+            {
+                var p = typeof(Settings).GetProperty(name);
+                p.SetValue(this, ((string)p.GetValue(this, null) ?? "").Trim(' ', '"'), null);
+            }
+        }
+
+        // Returns the name of the first path setting that Windows can't use as a path, or null.
+        public string InvalidPathField()
+        {
+            foreach (string name in PathFields)
+                if (((string)typeof(Settings).GetProperty(name).GetValue(this, null) ?? "").IndexOfAny(Path.GetInvalidPathChars()) >= 0) return name;
+            return null;
         }
 
         public static Settings Load(string path)
         {
-            try
+            string error;
+            bool locked;
+            return Load(path, out error, out locked);
+        }
+
+        // Always returns usable settings. If the file is there but wasn't used, error says why; locked means the file
+        // could not be opened (it may be fine), as opposed to a file with content that isn't valid.
+        public static Settings Load(string path, out string error, out bool locked)
+        {
+            error = null;
+            locked = false;
+            if (!File.Exists(path)) return new Settings();
+
+            byte[] raw = null;
+            for (int i = 0; raw == null; i++)
             {
-                if (File.Exists(path))
+                try { raw = File.ReadAllBytes(path); }
+                catch (Exception ex)
                 {
-                    XmlSerializer xs = new XmlSerializer(typeof(Settings));
-                    using (FileStream fs = File.OpenRead(path))
-                        return (Settings)xs.Deserialize(fs);
+                    // Another program (a virus scanner, a sync program) may hold the file for a moment.
+                    if (i < 10) { Thread.Sleep(100); continue; }
+                    error = ex.Message;
+                    locked = true;
+                    return new Settings();
                 }
             }
-            catch (Exception)
+            try
             {
-                // A broken settings file falls back to defaults; it is rewritten on the next save.
+                Settings s;
+                using (MemoryStream ms = new MemoryStream(raw))
+                    s = (Settings)new XmlSerializer(typeof(Settings)).Deserialize(ms);
+                s.TrimPaths();
+                // A path that can't work would stop the timers at every start: use the default for that field.
+                for (string bad = s.InvalidPathField(); bad != null; bad = s.InvalidPathField())
+                {
+                    var p = typeof(Settings).GetProperty(bad);
+                    p.SetValue(s, p.GetValue(new Settings(), null), null);
+                }
+                return s;
             }
-            return new Settings();
+            catch (Exception ex)
+            {
+                error = ex.InnerException != null ? ex.InnerException.Message : ex.Message;
+                return new Settings();
+            }
         }
 
         // Returns null when saved, otherwise the reason it failed (for example a read-only folder).
@@ -244,7 +308,10 @@ namespace ZodiarkManager
             {
                 XmlSerializer xs = new XmlSerializer(typeof(Settings));
                 using (FileStream fs = File.Create(tmp))
+                {
                     xs.Serialize(fs, this);
+                    fs.Flush(true); // on the disk before the swap, so a power cut can't leave an empty file
+                }
                 // Swap in one step so a failure can't leave no settings file at all.
                 if (File.Exists(path)) File.Replace(tmp, path, null);
                 else File.Move(tmp, path);
@@ -252,7 +319,8 @@ namespace ZodiarkManager
             }
             catch (Exception ex)
             {
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception) { }
+                // Keep the new file if the swap failed half way and it is the only one left.
+                try { if (File.Exists(path)) File.Delete(tmp); } catch (Exception) { }
                 return ex.Message;
             }
         }
