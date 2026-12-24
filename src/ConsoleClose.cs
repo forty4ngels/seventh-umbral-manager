@@ -37,9 +37,9 @@ namespace ZodiarkManager
                 psi.CreateNoWindow = true;
                 using (Process p = Process.Start(psi))
                 {
-                    if (p.WaitForExit(5000)) return p.ExitCode;
-                    p.Kill();
-                    return Failed;
+                    if (p.WaitForExit(5000)) return p.ExitCode == Failed || p.ExitCode == Shared ? p.ExitCode : Sent;
+                    try { p.Kill(); } catch (Exception) { }
+                    return Sent; // unknown: it may have asked, so wait for the server and don't offer to end it
                 }
             }
             catch (Exception) { return Failed; }

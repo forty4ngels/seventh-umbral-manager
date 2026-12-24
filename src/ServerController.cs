@@ -110,6 +110,7 @@ namespace ZodiarkManager
         public Process Proc;
         public DateTime StartTime = DateTime.MinValue;
         public volatile bool StopRequested;
+        public DateTime ExitExpectedUntil;  // left running after a stop: an exit until then is no crash
         public ServerState State = ServerState.Stopped;
         public bool PortListening;
         public double CpuPercent;
@@ -198,6 +199,7 @@ namespace ZodiarkManager
                     Proc = p;
                     try { StartTime = p.StartTime; } catch (Exception) { StartTime = DateTime.Now; }
                     StopRequested = false;
+                    ExitExpectedUntil = DateTime.MinValue;
                     StartupFailedSeen = false;
                     CrashedWaiting = false;
                     ErrorsSinceStart = 0;
@@ -218,6 +220,7 @@ namespace ZodiarkManager
                 throw new FileNotFoundException("Server executable not found. Build the solution first.", ExePath);
 
             StopRequested = false;
+            ExitExpectedUntil = DateTime.MinValue;
             StartupFailedSeen = false;
             CrashedWaiting = false;
             AttachedExternally = false;
@@ -251,17 +254,24 @@ namespace ZodiarkManager
         // for it. Never ends a server by force: see Kill.
         public StopResult Stop(int waitMs)
         {
+            StopRequested = true; // also if it has just ended by itself: a stopped server isn't restarted
             if (!IsAlive) { State = ServerState.Stopped; return StopResult.Stopped; }
             ServerState before = State;
-            StopRequested = true;
             State = ServerState.Stopping;
             bool asked = false;
             try
             {
                 Proc.Refresh();
-                // MainWindowHandle skips hidden windows, so with ConsoleWindow = Hidden look the console window up directly.
-                asked = Proc.MainWindowHandle != IntPtr.Zero ? Proc.CloseMainWindow() : ConsoleWindow.Close(Proc.Id);
-                if (!asked) asked = ConsoleClose.Ask(Proc.Id) == ConsoleClose.Sent;
+                int pid = Proc.Id;
+                // A window can belong to several servers, and closing it closes them all. A server that the manager started is
+                // alone in its window; for any other one the helper looks who else is there.
+                int helper = AttachedExternally ? ConsoleClose.Ask(pid) : ConsoleClose.Failed;
+                asked = helper == ConsoleClose.Sent;
+                if (helper == ConsoleClose.Failed)
+                {
+                    asked = ConsoleWindow.Close(pid);
+                    if (!asked && !AttachedExternally) asked = ConsoleClose.Ask(pid) == ConsoleClose.Sent;
+                }
             }
             catch (Exception) { }
             return Wait(asked, waitMs, before);
@@ -280,19 +290,25 @@ namespace ZodiarkManager
             try { if (Proc.WaitForExit(asked ? waitMs : 0)) { State = ServerState.Stopped; return StopResult.Stopped; } }
             catch (Exception) { if (!IsAlive) { State = ServerState.Stopped; return StopResult.Stopped; } }
             State = before;
-            if (asked) return StopResult.StillRunning; // StopRequested stays: when it closes after all, that's no crash
+            return asked ? StopResult.StillRunning : StopResult.NotAsked;
+        }
+
+        // The user leaves it running. It may still close in a moment (it was asked, or the user closes its window), which
+        // is no crash; a crash later on is.
+        public void LeaveRunning()
+        {
+            ExitExpectedUntil = DateTime.Now.AddMinutes(2);
             StopRequested = false;
-            return StopResult.NotAsked;
         }
 
         // Ends the server at once. The Map Server doesn't save its players then, so only after the user chose it.
-        public void Kill()
+        // Takes the process the question was about: by now Proc can be another one. Returns false if it still runs.
+        public bool Kill(Process p)
         {
             StopRequested = true;
-            State = ServerState.Stopping;
-            try { Proc.Kill(); Proc.WaitForExit(5000); }
-            catch (Exception) { }
-            State = ServerState.Stopped;
+            try { p.Kill(); } catch (Exception) { }
+            try { if (p.WaitForExit(5000)) { if (!IsAlive) State = ServerState.Stopped; return true; } } catch (Exception) { }
+            return false;
         }
 
         private void ResetCpu()
@@ -323,7 +339,7 @@ namespace ZodiarkManager
             {
                 try { LastExitCode = Proc.ExitCode; } catch (Exception) { LastExitCode = 0; }
                 LastExitTime = DateTime.Now;
-                bool unexpected = !StopRequested;
+                bool unexpected = !StopRequested && DateTime.Now > ExitExpectedUntil;
                 Proc = null;
                 CpuPercent = 0;
                 MemoryBytes = 0;

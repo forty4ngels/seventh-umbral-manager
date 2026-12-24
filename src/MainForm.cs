@@ -1023,7 +1023,8 @@ namespace ZodiarkManager
         {
             foreach (ServerController c in ordered)
             {
-                if (!c.IsAlive) continue;
+                if (!c.IsAlive) { CancelRestarts(new[] { c }); continue; }
+                Process process = c.Proc;
                 store.AddPanel(c.Key, LogLevel.Info, "Stopping " + c.Key + " Server...", EntryKind.Panel);
                 cards[c.Key].UpdateView();
                 ServerController cc = c;
@@ -1031,6 +1032,7 @@ namespace ZodiarkManager
                 while (r == StopResult.StillRunning && !IsDisposed)
                 {
                     cards[c.Key].UpdateView();
+                    if (!Visible) RestoreFromTray();
                     DialogResult d = MessageBox.Show(this, c.Key + " Server was asked to close, but it is still running" +
                         (c.Key == "Map" ? ". It may still be saving its players." : ".") +
                         "\n\nYes: wait another " + StopWaitMs / 1000 + " seconds.\nNo: leave it running.\n\nTo end it by force, choose No and use Windows' Task Manager" +
@@ -1039,25 +1041,29 @@ namespace ZodiarkManager
                     if (d != DialogResult.Yes || IsDisposed) break;
                     r = await Task.Run(() => cc.WaitForStop(StopWaitMs));
                 }
-                if (r == StopResult.NotAsked && !IsDisposed && AskToKill(c))
+                // The question can stay open for a long time: whatever happened to this process meanwhile counts.
+                bool kill = r == StopResult.NotAsked && !IsDisposed && AskToKill(c);
+                if (process.HasExited) { r = StopResult.Stopped; kill = false; } // closed while the question was open
+                if (kill && await Task.Run(() => cc.Kill(process)))
                 {
-                    await Task.Run(() => cc.Kill());
                     r = StopResult.Stopped;
                     store.AddPanel(c.Key, LogLevel.Warn, c.Key + " Server was ended by force" + (c.Key == "Map" ? ", without saving its players." : "."), EntryKind.Panel);
                 }
                 else
                     store.AddPanel(c.Key, r == StopResult.Stopped ? LogLevel.Info : LogLevel.Warn, c.Key + (r == StopResult.Stopped ? " Server stopped." : " Server is still running."), EntryKind.Panel);
+                if (r != StopResult.Stopped) c.LeaveRunning();
                 cards[c.Key].UpdateView();
             }
         }
 
-        // Windows itself ends a program about 5 seconds after its console window was closed, so a server that was asked
-        // that way is gone by then. One that got Ctrl+Break may take as long as it needs.
+        // Windows itself ends a program about 5 seconds after its console window was closed, saved or not. The Map Server
+        // stops waiting for its own saving well before that. A server that got Ctrl+Break may take as long as it needs.
         private const int StopWaitMs = 10000;
 
         // The request to close could not be delivered. Leaving the server alone is the default answer.
         private bool AskToKill(ServerController c)
         {
+            if (!Visible) RestoreFromTray();
             string why = c.Key + " Server was started from another window, and the manager can't ask it to close.\n\nClose it there (the window's X, or Ctrl+C)" +
                 (c.Key == "Map" ? " so that players are saved" : "") + ".\n\n";
             return MessageBox.Show(this, why + "End it by force instead?" + (c.Key == "Map" ? " What players did since they were last saved is then lost." : ""),
@@ -1105,6 +1111,7 @@ namespace ZodiarkManager
             }
             if (!listening)
             {
+                if (!Visible) RestoreFromTray();
                 if (MessageBox.Show(this, "The Map Server is not listening on port " + map.Port + " after " + settings.StartupTimeoutSeconds + " seconds.\n\nStart the World Server anyway?",
                     "Start All", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes || IsDisposed) return;
             }
@@ -1149,6 +1156,11 @@ namespace ZodiarkManager
                 CancelRestarts(order);
                 await StopServers(order);
                 if (IsDisposed) return;
+                if (order.Any(s => s.IsAlive))
+                {
+                    store.AddPanel("Manager", LogLevel.Warn, "Restart All: nothing was started again, because a server is still running. Use Start All when it has closed.", EntryKind.Panel);
+                    return;
+                }
                 await Task.Delay(1000);
                 await StartAllCore();
             }

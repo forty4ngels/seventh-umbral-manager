@@ -9,7 +9,7 @@ namespace ZodiarkManager
     // ZodiarkManager.exe --selftest [report]: checks parsing and detection against the real files without opening a window.
     public static class SelfTest
     {
-        public static int Run(Settings settings, string reportPath)
+        public static int Run(Settings settings, string settingsError, string reportPath)
         {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("Zodiark Manager self-test " + DateTime.Now);
@@ -18,6 +18,12 @@ namespace ZodiarkManager
             sb.AppendLine("Version " + MainForm.Version);
             sb.AppendLine();
             int result = 0;
+            if (settingsError != null)
+            {
+                sb.AppendLine("Settings file FAILED to load, default settings are used: " + settingsError);
+                sb.AppendLine();
+                result = 2;
+            }
             try
             {
                 string[] keys = { "Lobby", "World", "Map" };
@@ -84,7 +90,9 @@ namespace ZodiarkManager
 
                 // NLog level change on a temporary copy: flip the level twice and check the file comes back byte for byte.
                 string cfg = settings.NLogConfigPath("Map");
-                if (File.Exists(cfg))
+                if (File.Exists(cfg) && NLogLevel.Read(cfg) == null)
+                    sb.AppendLine("== NLog level: the config has no logger line that the manager can change");
+                else if (File.Exists(cfg))
                 {
                     string copy = Path.Combine(Path.GetTempPath(), "ZodiarkManager_selftest_NLog.config");
                     File.Copy(cfg, copy, true);

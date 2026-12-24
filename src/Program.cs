@@ -24,7 +24,12 @@ namespace ZodiarkManager
             if (mode == "--closeconsole")
                 return args.Length > 1 && int.TryParse(args[1], out target) ? ConsoleClose.RunHelper(target) : ConsoleClose.Failed;
             if (mode == "--selftest")
-                return SelfTest.Run(LoadSettings(settingsPath, oldSettingsPath), args.Length > 1 ? args[1] : Path.Combine(baseDir, "selftest.txt"));
+            {
+                string selfTestError;
+                bool selfTestLocked;
+                Settings s = Settings.Load(File.Exists(settingsPath) || !File.Exists(oldSettingsPath) ? settingsPath : oldSettingsPath, out selfTestError, out selfTestLocked);
+                return SelfTest.Run(s, selfTestError, args.Length > 1 ? args[1] : Path.Combine(baseDir, "selftest.txt"));
+            }
             if (mode == "--makeart" && args.Length > 1)
             {
                 // Used by build.bat: the installer's icon and pictures are drawn by the panel itself,
@@ -94,12 +99,6 @@ namespace ZodiarkManager
                     Application.Run(form);
             }
             return result;
-        }
-
-        // Reads the older version's settings as long as there are none of this one's in the folder.
-        private static Settings LoadSettings(string settingsPath, string oldSettingsPath)
-        {
-            return Settings.Load(File.Exists(settingsPath) || !File.Exists(oldSettingsPath) ? settingsPath : oldSettingsPath);
         }
 
         // The settings file is there but can't be used. Going on would replace it with defaults at the next save, so a

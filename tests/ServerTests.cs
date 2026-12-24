@@ -58,6 +58,7 @@ namespace ZodiarkManager
                 Say("INFO", "SAVED");
                 return false;
             };
+            if (mode[0] == "deaf") standInHandler = delegate { return true; };
             SetConsoleCtrlHandler(standInHandler, true);
             Say("INFO", "ready");
             if (mode[0] == "crash") Say("FATAL", "Unhandled exception (terminating=True): test");
@@ -104,7 +105,12 @@ namespace ZodiarkManager
             si.hStdError = GetStdHandle(-12);
             PROCESSINFO pi;
             if (!CreateProcess(exe, new StringBuilder("\"" + exe + "\" --inner"), IntPtr.Zero, IntPtr.Zero, true, 0, IntPtr.Zero, null, ref si, out pi)) throw new Win32Exception();
-            WaitForSingleObject(pi.hProcess, -1);
+            if (WaitForSingleObject(pi.hProcess, 10 * 60 * 1000) != 0)
+            {
+                Console.WriteLine("The tests hang, so they were ended. FAILED");
+                Process.GetProcessById(pi.pid).Kill();
+                return 1;
+            }
             int code;
             GetExitCodeProcess(pi.hProcess, out code);
             return code;
@@ -121,15 +127,23 @@ namespace ZodiarkManager
             Directory.CreateDirectory(Path.GetDirectoryName(exe));
             if (!File.Exists(exe)) File.Copy(Assembly.GetExecutingAssembly().Location, exe);
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(exe), "mode.txt"), mode + " " + set.Port(k) + " " + address + " " + saveMs);
-            string logs = Path.Combine(Path.GetDirectoryName(exe), "logs");
-            if (Directory.Exists(logs)) Directory.Delete(logs, true);
+            string log = set.LogPath(Key(k), DateTime.Now);
+            logStart[log] = File.Exists(log) ? new FileInfo(log).Length : 0; // it stays, as an open window may be following it
         }
 
+        private static readonly Dictionary<string, long> logStart = new Dictionary<string, long>();
+
+        // The server's log since the last Mode
         private static string Log(string k)
         {
             string p = set.LogPath(Key(k), DateTime.Now);
             if (!File.Exists(p)) return "";
-            using (StreamReader r = new StreamReader(new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))) return r.ReadToEnd();
+            using (FileStream f = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                long start;
+                if (logStart.TryGetValue(p, out start)) f.Position = start;
+                return new StreamReader(f).ReadToEnd();
+            }
         }
 
         private static bool Until(Func<bool> done, int ms)
@@ -206,11 +220,36 @@ namespace ZodiarkManager
             ServerState before = c.State;
             s = c.Stop(10000);
             Check("two servers in one window: asked neither, both keep running", s == StopResult.NotAsked && c.IsAlive && world.IsAlive && !Log("World").Contains("saving"));
-            Check("... and the state and crash watch are as before", c.State == before && !c.StopRequested);
-            c.Kill();
-            Check("ending by force works when it was chosen", !c.IsAlive && c.State == ServerState.Stopped && world.IsAlive);
-            world.Kill();
+            Check("... and the state is as before", c.State == before);
+            Check("ending by force works when it was chosen", c.Kill(c.Proc) && !c.IsAlive && c.State == ServerState.Stopped && world.IsAlive);
+            KillStandIns();
             if (!cmd.HasExited) cmd.Kill();
+
+            // The .bat file has ended, so the window belongs to one of the two servers.
+            Mode(root, "Map", "normal");
+            Mode(root, "World", "normal");
+            bat = Write("two.bat", "@echo off\r\nstart /b \"\" \"" + set.ExePath(Key("World")) + "\"\r\nping -n 2 127.0.0.1 >nul\r\nstart /b \"\" \"" + exe + "\"\r\n");
+            cmd = Cmd("/c \"" + bat + "\"");
+            c = Attach("Map");
+            world = Attach("World");
+            Until(() => cmd.HasExited, 10000);
+            StopResult one = c.Stop(10000), two = world.Stop(10000);
+            Check("two servers in a window that is one of theirs: neither closes the other", one == StopResult.NotAsked && two == StopResult.NotAsked && c.IsAlive && world.IsAlive);
+            KillStandIns();
+
+            // Left running after a stop, then a crash
+            Mode(root, "Map", "deaf");
+            Cmd("/c \"\"" + exe + "\"\"");
+            c = Attach("Map");
+            int crashes = 0;
+            c.UnexpectedExit += delegate { crashes++; };
+            s = c.Stop(500);
+            c.LeaveRunning();
+            c.ExitExpectedUntil = DateTime.Now; // the two minutes are over
+            KillStandIns();
+            c.Poll(ListeningPorts.Now());
+            Check("a crash long after an unfinished stop is noticed", s == StopResult.StillRunning && crashes == 1 && c.State == ServerState.Crashed);
+            KilledWithoutRights(root);
 
             PseudoConsoleTest(root, exe);
 
@@ -244,6 +283,26 @@ namespace ZodiarkManager
             string foreign = Path.Combine(other, exe.Substring(root.Length + 1));
             if (!CreateProcess(foreign, new StringBuilder("\"" + foreign + "\""), IntPtr.Zero, IntPtr.Zero, false, 0x10 | 0x4, IntPtr.Zero, null, ref si, out pi)) throw new Win32Exception();
             Check("a foreign copy that is just starting is not taken for ours", !new ServerController(Key("Map"), set).TryAttach());
+            KillStandIns();
+        }
+
+        [DllImport("kernel32")] private static extern bool DuplicateHandle(IntPtr from, IntPtr h, IntPtr to, out IntPtr result, uint access, bool inherit, uint options);
+
+        private static void KilledWithoutRights(string root)
+        {
+            Mode(root, "Map", "normal");
+            set.ConsoleWindow = ConsoleWindowMode.Hidden;
+            ServerController c = new ServerController(Key("Map"), set);
+            c.Start();
+            Until(() => Log("Map").Contains("ready"), 10000);
+            // The same process through a handle that only allows waiting and asking
+            Process limited = new Process();
+            IntPtr h, self = Process.GetCurrentProcess().Handle;
+            DuplicateHandle(self, c.Proc.Handle, self, out h, 0x101000, false, 0);
+            typeof(Process).GetMethod("SetProcessId", Any).Invoke(limited, new object[] { c.Proc.Id });
+            typeof(Process).GetMethod("SetProcessHandle", Any).Invoke(limited, new[] { Activator.CreateInstance(typeof(Microsoft.Win32.SafeHandles.SafeProcessHandle), h, true) });
+            c.Proc = limited;
+            Check("ending by force that Windows refuses is not reported as done", !c.Kill(limited) && c.IsAlive && c.State != ServerState.Stopped);
             KillStandIns();
         }
 
@@ -378,6 +437,7 @@ namespace ZodiarkManager
             Until(() => !Busy(f), 40000);
             Check("Start All ends soon when the Map Server fails, and doesn't start World", w.Elapsed.TotalSeconds < 10 && sv["Map"].IsAlive && !sv["World"].IsAlive && Messages(f).Contains("Map Server has failed"));
             KillStandIns();
+            Until(() => !sv["Map"].IsAlive, 5000);
             f.Close();
 
             // Servers that failed or crashed before the manager was opened
@@ -445,6 +505,70 @@ namespace ZodiarkManager
             Check("a second start or stop can't begin while a question is open", second);
             KillStandIns();
             if (!cmd.HasExited) cmd.Kill();
+            Until(() => !sv["Map"].IsAlive && !sv["World"].IsAlive, 5000);
+
+            // The user follows the advice and closes the window while the question is open.
+            set.AutoRestartCrashed = true;
+            foreach (int button in new[] { No, Yes })
+            {
+                foreach (bool startsAgain in new[] { false, true })
+                {
+                    Mode(root, "Map", "normal", 500);
+                    Mode(root, "World", "normal");
+                    cmd = Cmd("/c \"" + Path.Combine(dir, "both.bat") + "\"");
+                    Until(() => sv["Map"].IsAlive && sv["World"].IsAlive && Log("Map").Contains("ready") && Log("World").Contains("ready"), 10000);
+                    int length = Messages(f).Length;
+                    bool again = startsAgain;
+                    old = sv["Map"].Proc.Id;
+                    Answer(title, button, delegate
+                    {
+                        PostMessage(FindWindow("ConsoleWindowClass", null), 0x10, IntPtr.Zero, IntPtr.Zero);
+                        Until(() => sv["Map"].Proc == null, 8000);
+                        if (!again) return;
+                        Process.Start(new ProcessStartInfo(set.ExePath(Key("Map"))) { WindowStyle = ProcessWindowStyle.Hidden });
+                        Until(() => sv["Map"].IsAlive, 8000);
+                    });
+                    Call(f, "StopSingle", sv["Map"], true);
+                    Until(() => !Busy(f), 30000);
+                    Until(() => false, 5000);
+                    string said = Messages(f).Substring(length);
+                    Check("closed by the user while the question was open" + (again ? " and started again" : "") + ", then " + (button == No ? "No" : "Yes") + ": " + (again ? "the new one is left alone" : "stays stopped"),
+                        Log("Map").Contains("SAVED") && sv["Map"].IsAlive == again && (!again || sv["Map"].Proc.Id != old) && !said.Contains(Key("Map") + " Server was ended") && !said.Contains(Key("Map") + " Server is still running"));
+                    KillStandIns();
+                    Until(() => false, 1500);
+                    foreach (string k in Three) sv[k].State = ServerState.Stopped; // no restart of what the test ended itself
+                }
+            }
+
+            // A crash of one server while another one is being stopped
+            Mode(root, "World", "normal", 3000);
+            Mode(root, "Map", "normal");
+            Mode(root, "Lobby", "normal");
+            Call(f, "StartAll");
+            Until(() => !Busy(f) && Three.All(k => Log(k).Contains("ready")), 20000);
+            Call(f, "StopAll", true);
+            Until(() => Log("World").Contains("saving"), 5000);
+            sv["Map"].Proc.Kill();
+            Until(() => !Busy(f), 20000);
+            Check("a Map Server that crashes during Stop All stays stopped", !Until(() => sv["Map"].IsAlive, 6000));
+            set.AutoRestartCrashed = false;
+
+            // Restart All while the Map Server needs longer than the wait
+            Mode(root, "Map", "normal", 14000);
+            Mode(root, "World", "normal");
+            Mode(root, "Lobby", "normal");
+            Cmd("/c \"\"" + set.ExePath(Key("Map")) + "\"\"");
+            Until(() => sv["Map"].IsAlive && Log("Map").Contains("ready"), 10000);
+            f.Hide();
+            bool shown = false;
+            Answer(title, No, delegate { shown = f.Visible; });
+            Call(f, "RestartAll");
+            Until(() => !Busy(f), 40000);
+            Check("Restart All starts nothing when a server was left running", !sv["World"].IsAlive && !sv["Lobby"].IsAlive && Messages(f).Contains("nothing was started again"));
+            Check("a question brings the window back from the tray", shown);
+            Until(() => !sv["Map"].IsAlive, 10000);
+            Check("... and the server saved in its own time", Log("Map").Contains("SAVED"));
+            KillStandIns();
 
             // A shutdown of Windows that is cancelled
             SendMessage(f.Handle, 0x11, IntPtr.Zero, IntPtr.Zero);
