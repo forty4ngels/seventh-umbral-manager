@@ -18,7 +18,8 @@ function Invoke-Build($out, $more) {
 }
 New-Item -ItemType Directory -Force obj | Out-Null
 Invoke-Build 'obj\draw.exe' @()
-Start-Process 'obj\draw.exe' '--makeart obj' -Wait
+$draw = Start-Process 'obj\draw.exe' '--makeart obj' -Wait -PassThru
+if ($draw.ExitCode -ne 0) { throw 'Drawing the icon failed' }
 Invoke-Build "$stage\ZodiarkManager.exe" @('/win32icon:obj\panel.ico')
 
 Copy-Item README.md, CHANGELOG.md, LICENSE $stage

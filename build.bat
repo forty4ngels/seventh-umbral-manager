@@ -15,6 +15,7 @@ if exist obj\panel.ico del obj\panel.ico
 
 call :compile obj\draw.exe || goto failed
 start "" /wait obj\draw.exe --makeart obj
+if not "%errorlevel%"=="0" goto failed
 if not exist obj\panel.ico goto failed
 call :compile bin\ZodiarkManager.exe /win32icon:obj\panel.ico || goto failed
 echo Built bin\ZodiarkManager.exe

@@ -73,3 +73,73 @@ Filename: "{app}\ZodiarkManager.exe"; Description: "{cm:LaunchProgram,Zodiark Ma
 
 ; The panel's settings (ZodiarkManager.settings.xml) and marker notes (notes\) are written next to the exe by the
 ; panel itself, so uninstalling leaves them in place and a reinstall remembers them.
+
+[Code]
+// The manager's own mutex (see Program.cs). Uninstalling does not close the program, unlike setup.
+const
+  ManagerMutex = 'FFXIV_Meteor_ServerPanel';
+
+// True if the copy in the install folder is running. A copy from another folder holds the same mutex, but
+// doesn't lock this file.
+function InstalledCopyIsOpen: Boolean;
+var
+  Exe: String;
+  F: TFileStream;
+begin
+  Result := False;
+  Exe := ExpandConstant('{app}\ZodiarkManager.exe');
+  if not CheckForMutexes(ManagerMutex) or not FileExists(Exe) then
+    Exit;
+  try
+    F := TFileStream.Create(Exe, fmOpenReadWrite or fmShareDenyNone);
+    F.Free;
+  except
+    Result := True;
+  end;
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  while Result and InstalledCopyIsOpen do
+    if UninstallSilent then
+    begin
+      Log('Zodiark Manager is open, so nothing was uninstalled.');
+      Result := False;
+    end
+    else
+      Result := SuppressibleMsgBox('Zodiark Manager is open. Close it (also from the icon beside the clock), then choose OK to uninstall it.' + #13#10#13#10 +
+        'The servers keep running.', mbError, MB_OKCANCEL, IDCANCEL) = IDOK;
+end;
+
+// Setup writes README.md and a few other files that uninstalling deletes again. In a folder with somebody else's
+// files of the same names that would destroy them. The manager's own folder, old or new, is fine.
+function FolderHasOtherFiles(const Dir: String): Boolean;
+var
+  D: String;
+begin
+  D := AddBackslash(Dir);
+  Result := False;
+  if CompareText(RemoveBackslashUnlessRoot(Dir), RemoveBackslashUnlessRoot(WizardForm.PrevAppDir)) = 0 then
+    Exit;
+  if FileExists(D + 'ZodiarkManager.exe') or FileExists(D + 'ZodiarkManager.settings.xml') or
+     FileExists(D + 'ServerPanel.exe') or FileExists(D + 'ServerPanel.settings.xml') then
+    Exit;
+  Result := FileExists(D + 'README.md') or FileExists(D + 'CHANGELOG.md') or FileExists(D + 'LICENSE.txt') or
+    FileExists(D + 'docs\banner.png') or FileExists(D + 'docs\banner-light.png') or FileExists(D + 'docs\banner-dark.png');
+end;
+
+// Also called in a silent install; there False ends setup before anything is written.
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if (CurPageID = wpSelectDir) and FolderHasOtherFiles(WizardDirValue) then
+  begin
+    Result := False;
+    if WizardSilent then
+      Log('The folder has other files that setup would overwrite (README.md, CHANGELOG.md, LICENSE.txt or docs\banner*.png): ' + WizardDirValue)
+    else
+      MsgBox('This folder has files of another program that setup would overwrite (README.md, CHANGELOG.md, LICENSE.txt or a banner in docs).' + #13#10#13#10 +
+        'Choose another folder, for example a new one inside it.', mbError, MB_OK);
+  end;
+end;
