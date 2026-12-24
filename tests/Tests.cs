@@ -198,6 +198,9 @@ namespace ZodiarkManager
             using (new FileStream(Path.Combine(src, "same.lua"), FileMode.Open, FileAccess.Read, FileShare.None))
                 Check("a script that can't be read counts as changed", sync.Compare(src, dst).Changed.Count == 1);
             Check("but only until it can be read again", sync.Compare(src, dst).InSync);
+            File.SetLastWriteTimeUtc(Path.Combine(dst, "same.lua"), day.AddDays(2));
+            using (new FileStream(Path.Combine(src, "same.lua"), FileMode.Open, FileAccess.Read, FileShare.None))
+                Check("... and still counts as newer in the build folder if it is", sync.Compare(src, dst).NewerInBuild.Count == 1);
 
             Write(@"src\new.lua", "again");
             using (new FileStream(Path.Combine(dst, "new.lua"), FileMode.Open, FileAccess.Read, FileShare.Read))

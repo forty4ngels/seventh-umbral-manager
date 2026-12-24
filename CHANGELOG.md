@@ -20,7 +20,7 @@ Fixes from a check of the whole program. The first one can cost players progress
 ### Logs
 
 - Older packet dumps and pathfinding lines leave the memory first. Before, a busy day at log level Debug pushed errors and markers out of the view.
-- When old entries leave the memory, the view, the selection and the text below it stay where they are, and a paused view doesn't change.
+- When old entries leave the memory, the view, the selection and the text below it stay where they are, and a paused view doesn't change. A selection of more than 2,000 rows is dropped; **Copy** and Ctrl+C then copy the whole view.
 - **Select all** no longer fails while lines arrive, and takes no time in a long log.
 - Errors are counted while the Errors tab is paused.
 - "Find entries like this one" works on event blocks, and "Copy since marker" gives a plain message when there is nothing to copy.
@@ -35,14 +35,14 @@ Fixes from a check of the whole program. The first one can cost players progress
 - The window comes back in the right place on a monitor to the left of or above the main one, and maximized after it was in the tray.
 - The automatic script sync leaves files alone that are newer in the Map Server's build folder, and names them. A failed copy is an error with a question instead of a line in the log.
 - The log level is read and written past lines that are only comments, every other byte of the config stays as it is, and Trace counts as detailed logging as Debug does.
-- Shortcuts made from the **More** menu work for folders with letters of any language, and an existing "(own copy)" shortcut to another copy is left alone.
+- Shortcuts made from the **More** menu work for folders with letters of any language, and the start after an update from 1.1.1 or older leaves an existing "(own copy)" shortcut to another copy alone. **More > Create desktop and Start menu shortcuts** replaces it, as before.
 
 ### Installer and tools
 
 - Setup refuses a folder with another program's `README.md`, `CHANGELOG.md`, `LICENSE.txt` or banners, which it used to overwrite.
 - Uninstalling asks you to close the manager first. Before, it left the program behind if it was open.
 - `--selftest` and `--smoke` return an error when something failed. The build stops when the icon can't be drawn.
-- New: `test.bat` compiles and runs the program's tests (94 checks), with stand-in programs in place of the servers.
+- New: `test.bat` compiles and runs the program's tests (95 checks), with stand-in programs in place of the servers.
 
 Tested with stand-in programs in place of the servers, and with installers built under a test ID: updating over 1.2.0 while it was open (settings and notes kept), a new installation, a folder with other files, and uninstalling with the manager open and closed. Not tested: real servers, many players online, a server that runs as administrator, and Windows 11.
 

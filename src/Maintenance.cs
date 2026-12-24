@@ -130,7 +130,7 @@ namespace ZodiarkManager
                     }
                     bool eq;
                     try { eq = a.Length == b.Length && SameBytes(f, other); }
-                    catch (Exception) { r.Changed.Add(rel); continue; } // locked for a moment: compare again next time
+                    catch (Exception) { r.Changed.Add(rel); if (newer) r.NewerInBuild.Add(rel); continue; } // locked for a moment: compare again next time
                     st = new Stamp();
                     st.Len1 = a.Length; st.Len2 = b.Length; st.T1 = a.LastWriteTimeUtc; st.T2 = b.LastWriteTimeUtc; st.Equal = eq;
                     cache[rel] = st;

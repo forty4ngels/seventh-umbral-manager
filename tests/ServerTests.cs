@@ -441,6 +441,7 @@ namespace ZodiarkManager
             f.Close();
 
             // Servers that failed or crashed before the manager was opened
+            Until(() => false, 1500); // log lines up to a second older than a server still count as its own
             Mode(root, "Map", "crash");
             Mode(root, "World", "fail");
             Process.Start(new ProcessStartInfo(set.ExePath(Key("Map"))) { WindowStyle = ProcessWindowStyle.Hidden });
