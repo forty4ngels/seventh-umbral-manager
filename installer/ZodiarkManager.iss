@@ -1,11 +1,10 @@
 ; Inno Setup script for the Zodiark Manager installer (ZodiarkManagerSetup-<version>.exe), built the same way as
-; Zodiark Launcher's. build.bat compiles it when Inno Setup 6 is installed. It needs obj\installer\ZodiarkManager.exe,
-; the copy of the panel built with the panel's own drawn icon (never the game's), and the pictures in obj\
-; that the panel draws during the build.
+; Zodiark Launcher's. build.bat compiles it when Inno Setup 6 is installed. It needs bin\ZodiarkManager.exe
+; and the icon and pictures in obj\ that the program draws during the build.
 
-#define ExePath AddBackslash(SourcePath) + "..\obj\installer\ZodiarkManager.exe"
+#define ExePath AddBackslash(SourcePath) + "..\bin\ZodiarkManager.exe"
 #if !FileExists(ExePath)
-  #error obj\installer\ZodiarkManager.exe is missing: run build.bat first.
+  #error bin\ZodiarkManager.exe is missing: run build.bat first.
 #endif
 #define VerMajor
 #define VerMinor
@@ -49,16 +48,17 @@ SolidCompression=yes
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\obj\installer\ZodiarkManager.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\bin\ZodiarkManager.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\docs\banner.png"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\docs\banner-*.png"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 ; Until 1.1.1 the program was called FFXIV 1.0 Server Panel. An update over it stays in the same folder and removes
 ; the old program file and the old installer's shortcuts. The old settings file stays: the first start copies it.
 [InstallDelete]
 Type: files; Name: "{app}\ServerPanel.exe"
+Type: files; Name: "{app}\docs\banner.png"
 Type: files; Name: "{autoprograms}\FFXIV 1.0 Server Panel.lnk"
 Type: files; Name: "{autodesktop}\FFXIV 1.0 Server Panel.lnk"
 

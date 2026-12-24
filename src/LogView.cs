@@ -150,7 +150,7 @@ namespace ZodiarkManager
             detail.ScrollBars = ScrollBars.Both;
             detail.WordWrap = false;
             detail.Font = ListFont;
-            Theme.StyleTextBox(detail, Color.FromArgb(20, 23, 31));
+            Theme.StyleTextBox(detail, Color.FromArgb(21, 18, 32));
 
             split = new SplitContainer();
             split.Dock = DockStyle.Fill;
@@ -340,8 +340,8 @@ namespace ZodiarkManager
         {
             if (e.Kind == EntryKind.Marker)
             {
-                item.BackColor = Color.FromArgb(74, 60, 26);
-                item.ForeColor = Color.FromArgb(246, 226, 170);
+                item.BackColor = Color.FromArgb(62, 48, 98);
+                item.ForeColor = Color.FromArgb(232, 220, 255);
                 item.Font = MarkerFont;
                 return;
             }

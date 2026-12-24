@@ -20,15 +20,10 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
   </ItemGroup>
-  <!-- assets\icon.ico is extracted from the local game client and never committed. -->
-  <PropertyGroup Condition="Exists('assets\icon.ico')">
-    <ApplicationIcon>assets\icon.ico</ApplicationIcon>
+  <!-- The program draws its icon; build.bat writes it to obj\panel.ico. -->
+  <PropertyGroup Condition="Exists('obj\panel.ico')">
+    <ApplicationIcon>obj\panel.ico</ApplicationIcon>
   </PropertyGroup>
-  <ItemGroup Condition="Exists('assets\icon.ico')">
-    <EmbeddedResource Include="assets\icon.ico">
-      <LogicalName>ZodiarkManager.app.ico</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
   <ItemGroup>
     <Compile Include="src\*.cs" />
   </ItemGroup>

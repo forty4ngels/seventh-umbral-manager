@@ -65,7 +65,7 @@ namespace ZodiarkManager
             store.MaxEntries = Math.Max(10000, settings.MaxLogEntries);
 
             Text = "Zodiark Manager " + Version + "  —  " + settings.ServerRoot;
-            Icon = LoadAppIcon();
+            Icon = Art.PanelIcon() ?? SystemIcons.Application;
             KeyPreview = true;
             Font = new Font("Segoe UI", 9f);
             Theme.ApplyToForm(this);
@@ -107,39 +107,6 @@ namespace ZodiarkManager
             get { Version v = Assembly.GetExecutingAssembly().GetName().Version; return v.Major + "." + v.Minor + "." + v.Build; }
         }
 
-        private bool hasGameIcon;
-
-        // The icon built into the exe, else the installed game client's, else the panel's own drawn icon.
-        // hasGameIcon stays false for the drawn one, so a game client seen later still supplies its icon.
-        private Icon LoadAppIcon()
-        {
-            Icon i = GameClient.LoadPanelIcon(settings);
-            hasGameIcon = i != null;
-            return i ?? Art.PanelIcon() ?? SystemIcons.Application;
-        }
-
-        // A running client tells us where the game is: remember it, and use its icon if we had none.
-        private void LearnGameClient(Process p)
-        {
-            string path;
-            try { path = p.MainModule.FileName; } catch (Exception) { return; }
-            if (String.IsNullOrEmpty(settings.GameClientPath) || !File.Exists(settings.GameClientPath))
-            {
-                settings.GameClientPath = path;
-                if (smokeReport == null) SaveSettings(false);
-            }
-            if (!hasGameIcon)
-            {
-                Icon i = GameClient.LoadGameIcon(path);
-                if (i != null)
-                {
-                    hasGameIcon = true;
-                    Icon = i;
-                    tray.Icon = i;
-                }
-            }
-        }
-
         private static bool IsOnScreen(Rectangle r)
         {
             foreach (Screen s in Screen.AllScreens)
@@ -155,7 +122,7 @@ namespace ZodiarkManager
             banner.Dock = DockStyle.Top;
             banner.Caption = "FINAL FANTASY XIV 1.0  ·  Zodiark Servers  ·  version " + Version;
 
-            // Command bar: the gold Start All and its partners at the left, the marker in the middle, the rest at the right.
+            // Command bar: the silver Start All and its partners at the left, the marker in the middle, the rest at the right.
             Panel commands = new Panel();
             commands.Dock = DockStyle.Top;
             commands.Height = 48;
@@ -167,7 +134,7 @@ namespace ZodiarkManager
             leftGroup.WrapContents = false;
             leftGroup.BackColor = Theme.Window;
 
-            GoldButton start = new GoldButton();
+            AccentButton start = new AccentButton();
             start.Text = "Start All";
             start.ShowPlayIcon = true;
             start.Size = new Size(118, 32);
@@ -590,7 +557,6 @@ namespace ZodiarkManager
                     DateTime st = DateTime.Now;
                     try { st = p.StartTime; } catch (Exception) { }
                     clientPids[p.Id] = st;
-                    LearnGameClient(p);
                     if (initialLoadDone && (DateTime.Now - st).TotalSeconds < 30)
                         store.AddPanel("Panel", LogLevel.Info, "Game client started (PID " + p.Id + ").", EntryKind.Panel);
                 }
@@ -1236,7 +1202,7 @@ namespace ZodiarkManager
             string exe = Application.ExecutablePath;
             try
             {
-                List<string> made = GameClient.CreateShortcuts(exe, GameClient.ShortcutIcon(exe, settings));
+                List<string> made = Shortcuts.Create(exe);
                 store.AddPanel("Panel", LogLevel.Info, "Created shortcuts: " + String.Join(", ", made.ToArray()), EntryKind.Panel);
                 MessageBox.Show(this, "Created:\n\n" + String.Join("\n", made.ToArray()), "Shortcuts", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -1372,7 +1338,7 @@ namespace ZodiarkManager
             errorsLink.AutoSize = true;
             errorsLink.Margin = new Padding(0, 4, 0, 0);
             errorsLink.LinkBehavior = LinkBehavior.HoverUnderline;
-            errorsLink.ActiveLinkColor = Theme.GoldLight;
+            errorsLink.ActiveLinkColor = Theme.LinkActive;
             errorsLink.LinkClicked += delegate { form.ShowErrorsFor(c.Key); };
             t.Controls.Add(errorsLink, 0, 2);
 
@@ -1422,7 +1388,7 @@ namespace ZodiarkManager
             switch (s)
             {
                 case ServerState.Running: return Theme.Good;
-                case ServerState.Starting: case ServerState.Stopping: return Theme.GoldLight;
+                case ServerState.Starting: case ServerState.Stopping: return Theme.Link;
                 case ServerState.NotListening: return Theme.Amber;
                 case ServerState.Crashed: case ServerState.StartupFailed: return Theme.Bad;
                 default: return Theme.Muted;
@@ -1452,7 +1418,7 @@ namespace ZodiarkManager
             }
 
             errorsLink.Text = "Errors since start: " + c.ErrorsSinceStart;
-            errorsLink.LinkColor = c.ErrorsSinceStart > 0 ? Theme.Bad : Theme.GoldText;
+            errorsLink.LinkColor = c.ErrorsSinceStart > 0 ? Theme.Bad : Theme.Link;
             errorsLink.Visible = alive || c.ErrorsSinceStart > 0;
 
             List<string> notes = new List<string>();

@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.png" alt="Zodiark Manager" width="100%"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.png"><img src="docs/banner-light.png" alt="Zodiark Manager" width="720"></picture></p>
 
 # Zodiark Manager
 
@@ -45,7 +45,7 @@ The project aims to match the original game at patch 1.23b as closely as possibl
 - Windows 10 or 11 with .NET Framework 4.7.2 or later (already installed on current Windows).
 - A Project Meteor server checkout that you have built: a folder containing `Lobby Server`, `World Server`, `Map Server` and `Data`.
 - MySQL with the server's database, for example through WAMP.
-- Optional: the FFXIV 1.0 client installed. The panel uses its icon and watches it for crashes.
+- Optional: the FFXIV 1.0 client. The panel notices when it runs and reports its crashes.
 
 ## Install
 
@@ -66,9 +66,9 @@ No Visual Studio is needed:
 .\build.bat
 ```
 
-This creates `bin\ZodiarkManager.exe`. You can also open `ZodiarkManager.csproj` in Visual Studio.
+This creates `bin\ZodiarkManager.exe`. The compiler runs twice: the first pass makes a copy that draws the icon and the installer's pictures into `obj\`, and the second builds the program with that icon. You can also open `ZodiarkManager.csproj` in Visual Studio; it uses the icon once `build.bat` has drawn it.
 
-If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed (free; `winget install JRSoftware.InnoSetup`), `build.bat` also builds the installer, `dist\ZodiarkManagerSetup-<version>.exe`, from `installer\ZodiarkManager.iss`. For it, the panel draws its own icon and the installer's pictures into `obj\`, and a second copy of the panel is built with that icon in `obj\installer\`. The game's icon never goes into the installer. Without Inno Setup the installer step is skipped and the panel is built as usual.
+If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed (free; `winget install JRSoftware.InnoSetup`), `build.bat` also builds the installer, `dist\ZodiarkManagerSetup-<version>.exe`, from `installer\ZodiarkManager.iss`. Without it that step is skipped.
 
 ### The installer
 
@@ -101,26 +101,21 @@ Settings are saved next to the exe in `ZodiarkManager.settings.xml`. Marker note
 
 ## The icon
 
-The panel uses the FFXIV 1.0 client's icon, but it never includes that icon itself, because the icon belongs to Square Enix. It reads the icon from your own installed `ffxivgame.exe`.
+The icon is the Zodiark emblem in dark violet on a silver tile; Zodiark Launcher has the light emblem on violet, so the two are easy to tell apart. The window, the tray, the exe, the shortcuts and the installer all use it. It is the project's own drawing, made by the program itself, and nothing in it comes from the game.
 
-- **At run time,** the window and tray use the game's icon when the panel can find the client. It checks `GameClientPath` in Settings, then a running client, then installed programs, then the usual install folders. Once the client has been seen running, its path is remembered.
-- **When you build with `build.bat`,** the icon is also built into the exe, so Explorer and the taskbar show it. `build.bat` finds the client the same way, or you can name it: `build.bat "C:\...\FINAL FANTASY XIV\ffxivgame.exe"`. This is done only when `assets\icon.ico` doesn't exist yet; delete that file to take the icon again. The extracted copy goes to `assets\icon.ico`, which is never committed.
-- **Shortcuts made from the panel** use the game's icon even when the exe has no icon built in.
-- **The installer and the copy it installs** use the panel's own icon instead: the red moon on a dark rounded square with a gold rim and three gold lights, drawn by the panel during the build, like Zodiark Launcher's. The installed panel's window still switches to the game's icon once it finds the client. From 1.1.0, any build that has neither icon (a release zip on a PC without the game) shows this drawn icon in its window instead of the blank Windows one.
+Until 1.1.1 the window and the tray showed the game client's icon when the client was installed. That is gone, and with it the setting `GameClientPath`.
 
 ## The look
 
-The banner at the top of this README (`docs\banner.png`) is drawn by the panel too, from the same artwork: run `ZodiarkManager.exe --makebanner docs\banner.png` to draw it again after a change to the colours, the icon or the wordmark. It's the one picture kept in the repository; it uses the panel's own icon, never the game's.
+The panel uses the same dark violet and silver as Zodiark Launcher, the project's client launcher, so the two read as one set:
 
-From 1.1.0 the panel uses the same dark look as Zodiark Launcher (then called Calamity Launcher), the project's client launcher, so the two read as one set:
-
-- dark navy windows with gold accents, and a dark title bar on Windows 10 (version 2004 or later) and Windows 11;
-- a slim banner across the top: a night sky with the red moon and a falling star, the "Zodiark Manager" wordmark with a 1.0 badge, and a light for each server (green running, gold starting or stopping, amber not listening, red crashed, grey stopped);
-- a gold **Start All** button, the one gold button in the window; every other button has the same rounded shape, soft highlight and inner rim in dark slate, lighter under the mouse and darker when pressed (the Save button in Settings has a gold edge);
-- the server and Maintenance boxes as dark cards with serif gold titles;
+- dark violet windows with silver accents, and a dark title bar on Windows 10 (version 2004 or later) and Windows 11;
+- a slim banner across the top: the name, the emblem in front of a dark moon, and a light for each server (green running, violet starting or stopping, amber not listening, red crashed, grey stopped);
+- a silver **Start All** button, the one bright button in the window; every other button has the same rounded shape, soft highlight and inner rim in dark violet, lighter under the mouse and darker when pressed (the Save button in Settings has a silver edge);
+- the server and Maintenance boxes as dark cards with serif silver titles;
 - log views with a dark background, colours chosen to read on it, drawn tabs (an Errors tab with unread errors shows in red), and dark scroll bars on Windows 10 (version 1809 or later) and Windows 11.
 
-All of it is drawn in code. Nothing comes from the game except the window icon, which is still read from your own `ffxivgame.exe` (see [The icon](#the-icon)).
+All of it is drawn in code. The emblem, the icon, the installer's pictures and the README's banners are in `src\ZodiarkArt.cs`, which is the same file in Zodiark Launcher. The two banners, `docs\banner-light.png` and `docs\banner-dark.png`, are the only pictures kept in the repository: run `ZodiarkManager.exe --makebanner docs` to draw them again after a change to the art.
 
 ## Features
 
@@ -185,14 +180,13 @@ A rebuild puts back each server's own `NLog.config`, with the log level it has i
 |---|---|
 | `ZodiarkManager.exe --selftest [report.txt]` | Parses today's logs without opening a window and reports entry counts, recent errors, log levels, script sync, ports, processes and the last client crash. Also simulates a midnight log rollover and an NLog level change on a temporary copy. |
 | `ZodiarkManager.exe --smoke [report.txt]` | Opens the window for a few seconds, then writes a report and a screenshot. |
-| `ZodiarkManager.exe --extract-icon out.ico [ffxivgame.exe]` | Writes the game client's icon to `out.ico`. `build.bat` uses this. |
-| `ZodiarkManager.exe --makeart <folder>` | Writes the panel's own drawn icon and the installer's pictures. `build.bat` uses this. |
-| `ZodiarkManager.exe --makebanner <file>` | Draws the README banner (`docs\banner.png`). Since 1.1.1. |
+| `ZodiarkManager.exe --makeart <folder>` | Writes the icon and the installer's pictures. `build.bat` and `release.bat` use this. |
+| `ZodiarkManager.exe --makebanner <folder>` | Draws the README's two banners into the folder (`docs`). |
 
 ## Making a release
 
 1. Change the version in `src\AssemblyInfo.cs`.
-2. Run `release.bat`. It builds `dist\ZodiarkManager-<version>.zip` containing `ZodiarkManager.exe`, `README.md`, `CHANGELOG.md`, `LICENSE` and `docs\banner.png`. The release exe is built without the game icon.
+2. Run `release.bat`. It builds `dist\ZodiarkManager-<version>.zip` containing `ZodiarkManager.exe`, `README.md`, `CHANGELOG.md`, `LICENSE` and the two banners.
 3. Run `build.bat` with Inno Setup 6 installed to build `dist\ZodiarkManagerSetup-<version>.exe` (see [The installer](#the-installer)).
 4. Tag the release commit `v<version>` (for example `v1.2.0`), the same scheme as Zodiark Launcher; every version from `v1.0.0` is tagged. Push the tag.
 5. Make a GitHub release on that tag, attach the zip and the installer, and put their SHA-256 values in the notes. `dist\` isn't committed.
@@ -203,6 +197,8 @@ Current version: 1.2.0 (not released yet). Every version's changes are in [`CHAN
 
 New in 1.2.0:
 - The new name, Zodiark Manager, in the window, the tray, the installer, the shortcuts and the file names. Starting, stopping and watching the servers work as before.
+- New art, drawn for the project: the Zodiark emblem as the icon and at the top of the window, and violet and silver instead of navy and gold (see [The look](#the-look)).
+- The program always shows its own icon, never the game's.
 - Updating over 1.1.0 or 1.1.1 keeps the settings and replaces the old program file and shortcuts (see [Updating](#updating-from-ffxiv-10-server-panel)).
 
 1.1.1 (24 December 2026): server consoles open without taking the focus. 1.1.0 (17 December 2026): the new look (see [The look](#the-look)) and the installer (see [The installer](#the-installer)).
@@ -217,7 +213,6 @@ New in 1.2.0:
 - **Servers started as administrator can't be watched or stopped** by a panel that is not itself running as administrator (Windows does not allow it). The card says so; this is a limit, not a bug.
 - **A Visual Studio rebuild resets each server's NLog level and leaves the build folder's scripts out of date.** The panel notices. For the Map Server it offers both fixes before the next start (`CheckBeforeMapStart`), or applies them by itself when `AutoFixAfterBuild` is on (off by default; the panel must be open during the rebuild). The log levels of the Lobby and World Servers have to be set back by hand in the Maintenance box.
 - **The notice about a new Map Server build expects the log level Debug.** With Trace, the original Project Meteor's level, it suggests a fix that isn't needed, and `AutoFixAfterBuild` lowers the level to Debug.
-- **Release builds have no game icon.** The icon is extracted from the player's own `ffxivgame.exe` at build time and is never distributed.
 - **The panel checks only one thing in the server's config files.** It warns when `public_address` is set only in the Lobby Server's build folder (a rebuild erases it there; set it in `Data\lobby_config.ini`). Nothing else in the config files is checked.
 - **The stale-build check uses file times only.** It compares each exe with the newest `.cs` file of that server and of `Common Class Lib`. A checkout, merge or branch switch that rewrites `.cs` files flags the build as stale even when the code didn't change. Changes to other files (`.csproj`, `.bat`, scripts) are not counted.
 

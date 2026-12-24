@@ -5,6 +5,6 @@ dist/
 .vs/
 *.user
 
-# Icon extracted from the local game client (Square Enix's file): never commit or ship it
+# Until 1.1.1 builds put the game client's icon (Square Enix's file) into assets\: never commit or ship it
 assets/
 *.ico

@@ -22,8 +22,6 @@ namespace ZodiarkManager
             string mode = args.Length > 0 ? args[0] : "";
             if (mode == "--selftest")
                 return SelfTest.Run(settings, args.Length > 1 ? args[1] : Path.Combine(baseDir, "selftest.txt"));
-            if (mode == "--extract-icon")
-                return ExtractIcon(settings, args);
             if (mode == "--makeart" && args.Length > 1)
             {
                 // Used by build.bat: the installer's icon and pictures are drawn by the panel itself,
@@ -33,8 +31,8 @@ namespace ZodiarkManager
             }
             if (mode == "--makebanner" && args.Length > 1)
             {
-                // Draws the README's banner (docs\banner.png) with the panel's own artwork.
-                Art.WriteReadmeBanner(args[1]);
+                // Draws the README's two banners into a folder (docs).
+                Art.WriteReadmeBanners(args[1]);
                 return 0;
             }
 
@@ -60,7 +58,7 @@ namespace ZodiarkManager
                             settingsPath + "\n" + saveError, "Zodiark Manager setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
 
-                if (carriedOver && !smoke) GameClient.ReplaceOldShortcuts(settings);
+                if (carriedOver && !smoke) Shortcuts.ReplaceOld();
 
                 if (smoke)
                 {
@@ -135,21 +133,6 @@ namespace ZodiarkManager
                         "Zodiark Manager setup", MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) != DialogResult.Retry) return false;
                 }
             }
-        }
-
-        // ZodiarkManager.exe --extract-icon <out.ico> [path\to\ffxivgame.exe]
-        // Used by build.bat. Exit code 0 = written, 3 = game client not found, 4 = no icon in it.
-        private static int ExtractIcon(Settings settings, string[] args)
-        {
-            if (args.Length < 2) return 2;
-            string game = args.Length > 2 ? args[2] : GameClient.Find(settings);
-            if (game == null || !File.Exists(game)) return 3;
-            byte[] ico = GameClient.ExtractIconFile(game);
-            if (ico == null) return 4;
-            string dir = Path.GetDirectoryName(Path.GetFullPath(args[1]));
-            Directory.CreateDirectory(dir);
-            File.WriteAllBytes(args[1], ico);
-            return 0;
         }
     }
 }

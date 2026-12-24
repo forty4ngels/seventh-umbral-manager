@@ -15,9 +15,7 @@ namespace ZodiarkManager
             sb.AppendLine("Zodiark Manager self-test " + DateTime.Now);
             sb.AppendLine("Server root: " + settings.ServerRoot + (Settings.IsServerRoot(settings.ServerRoot) ? "" : "  (NOT a server checkout)"));
             sb.AppendLine("Server checkout found near the panel: " + (Settings.DetectServerRoot() ?? "none"));
-            string game = GameClient.Find(settings);
-            sb.AppendLine("Game client: " + (game ?? "not found") + (game != null && GameClient.ExtractIconFile(game) != null ? " (icon readable)" : ""));
-            sb.AppendLine("Icon built into this exe: " + (GameClient.PanelHasBuiltInIcon() ? "yes" : "no") + ", version " + MainForm.Version);
+            sb.AppendLine("Version " + MainForm.Version);
             sb.AppendLine();
             try
             {

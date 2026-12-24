@@ -61,9 +61,6 @@ namespace ZodiarkManager
         [Category("4. Behaviour"), Description("Process name of the game client to watch (without .exe).")]
         public string GameClientProcess { get; set; }
 
-        [Category("1. Paths"), Description("Full path of ffxivgame.exe, used for the panel's icon. Empty = find it automatically (running client, installed programs, usual folders).")]
-        public string GameClientPath { get; set; }
-
         [Category("5. Logs"), Description("How much of each existing log file to load at startup, in kilobytes.")]
         public int InitialLogKilobytes { get; set; }
 
@@ -80,7 +77,6 @@ namespace ZodiarkManager
         public Settings()
         {
             ServerRoot = "";   // found or chosen on first run
-            GameClientPath = "";
             BuildConfiguration = "Debug";
             ScriptsSource = @"Data\scripts";
             NotesFolder = "";
