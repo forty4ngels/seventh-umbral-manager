@@ -120,7 +120,7 @@ namespace ZodiarkManager
         {
             banner = new Banner();
             banner.Dock = DockStyle.Top;
-            banner.Caption = "FINAL FANTASY XIV 1.0  ·  Zodiark Servers  ·  version " + Version;
+            banner.Caption = "FINAL FANTASY XIV 1.23b  ·  Zodiark Servers  ·  version " + Version;
 
             // Command bar: the silver Start All and its partners at the left, the marker in the middle, the rest at the right.
             Panel commands = new Panel();
