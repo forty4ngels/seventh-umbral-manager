@@ -54,7 +54,7 @@ namespace ZodiarkManager
                     if (!ChooseServerRoot(settings, true)) return 1;
                     string saveError = settings.Save(settingsPath);
                     if (saveError != null)
-                        MessageBox.Show("The server folder could not be saved, so the panel will ask for it again next time.\n\n" +
+                        MessageBox.Show("The server folder could not be saved, so the manager will ask for it again next time.\n\n" +
                             settingsPath + "\n" + saveError, "Zodiark Manager setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
 

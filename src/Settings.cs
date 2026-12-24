@@ -19,7 +19,7 @@ namespace ZodiarkManager
         [Category("1. Paths"), Description("Lua scripts source folder, relative to ServerRoot.")]
         public string ScriptsSource { get; set; }
 
-        [Category("1. Paths"), Description("Folder for marker notes (one text file per day). Empty = 'notes' next to the panel.")]
+        [Category("1. Paths"), Description("Folder for marker notes (one text file per day). Empty = 'notes' next to the manager.")]
         public string NotesFolder { get; set; }
 
         [Category("2. Ports"), Description("Lobby Server port.")]
@@ -40,10 +40,10 @@ namespace ZodiarkManager
         [Category("3. Database"), Description("Opened by the phpMyAdmin button.")]
         public string PhpMyAdminUrl { get; set; }
 
-        [Category("4. Behaviour"), Description("How server console windows are shown when the panel starts them. In every mode the console opens without taking the focus from the window in front. A server with the quiet start minimizes its own console as it starts, so Normal ends up minimized unless quiet_start=false is set in the [Console] section of that server's config file.")]
+        [Category("4. Behaviour"), Description("How server console windows are shown when the manager starts them. In every mode the console opens without taking the focus from the window in front. A server with the quiet start minimizes its own console as it starts, so Normal ends up minimized unless quiet_start=false is set in the [Console] section of that server's config file.")]
         public ConsoleWindowMode ConsoleWindow { get; set; }
 
-        [Category("4. Behaviour"), Description("Restart a server automatically if it exits without being stopped from the panel (at most 3 times in 5 minutes).")]
+        [Category("4. Behaviour"), Description("Restart a server automatically if it exits without being stopped from the manager (at most 3 times in 5 minutes).")]
         public bool AutoRestartCrashed { get; set; }
 
         [Category("4. Behaviour"), Description("Seconds to wait for a server's port before reporting it as not listening. Start All waits this long for the Map Server before starting the World Server.")]

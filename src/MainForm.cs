@@ -167,19 +167,22 @@ namespace ZodiarkManager
             rightGroup.AutoSize = true;
             rightGroup.WrapContents = false;
             rightGroup.BackColor = Theme.Window;
-            CommandButton(rightGroup, "phpMyAdmin", "Open phpMyAdmin in the browser", delegate { OpenPath(settings.PhpMyAdminUrl); });
-            CommandButton(rightGroup, "Server folder", "Open the server checkout", delegate { OpenPath(settings.ServerRoot); });
-            CommandButton(rightGroup, "Notes", "Open today's marker notes", delegate { OpenNotes(); });
+            EventHandler openPhpMyAdmin = delegate { OpenPath(settings.PhpMyAdminUrl); };
+            EventHandler openServerFolder = delegate { OpenPath(settings.ServerRoot); };
+            EventHandler openNotes = delegate { OpenNotes(); };
+            Button phpMyAdminBtn = CommandButton(rightGroup, "phpMyAdmin", "Open phpMyAdmin in the browser", openPhpMyAdmin);
+            Button serverFolderBtn = CommandButton(rightGroup, "Server folder", "Open the server checkout", openServerFolder);
+            Button notesBtn = CommandButton(rightGroup, "Notes", "Open today's marker notes", openNotes);
             CommandButton(rightGroup, "Settings", "Paths, ports and behaviour", delegate { ShowSettings(); });
             ContextMenuStrip moreMenu = new ContextMenuStrip();
             Theme.StyleMenu(moreMenu);
             moreMenu.Items.Add("Change server folder...", null, delegate { ChangeServerFolder(); });
             moreMenu.Items.Add("Create desktop and Start menu shortcuts", null, delegate { CreateShortcuts(); });
-            moreMenu.Items.Add("Open the panel's folder", null, delegate { OpenPath(AppDomain.CurrentDomain.BaseDirectory); });
+            moreMenu.Items.Add("Open the manager's folder", null, delegate { OpenPath(AppDomain.CurrentDomain.BaseDirectory); });
             moreMenu.Items.Add(new ToolStripSeparator());
             moreMenu.Items.Add("About", null, delegate
             {
-                MessageBox.Show(this, "Zodiark Manager " + Version + "\n\nStarts, stops and monitors the Project Meteor Lobby, World and Map servers.\n\nMIT licence. See README.md and LICENSE next to the panel.",
+                MessageBox.Show(this, "Zodiark Manager " + Version + "\n\nStarts, stops and monitors the Project Meteor Lobby, World and Map servers.\n\nMIT licence. See README.md and LICENSE next to the manager.",
                     "About", MessageBoxButtons.OK, MessageBoxIcon.Information);
             });
             Button more = null;
@@ -188,6 +191,24 @@ namespace ZodiarkManager
 
             commands.Controls.Add(leftGroup);
             commands.Controls.Add(rightGroup);
+
+            // In a narrow window the marker box gets shorter, and then these buttons move into the More menu one by one.
+            Button[] movable = { phpMyAdminBtn, serverFolderBtn, notesBtn };
+            EventHandler[] actions = { openPhpMyAdmin, openServerFolder, openNotes };
+            for (int i = 0; i < movable.Length; i++)
+            {
+                Button b = movable[i];
+                ToolStripItem item = new ToolStripMenuItem(b.Text, null, actions[i]);
+                item.Visible = false;
+                b.Tag = item;
+                moreMenu.Items.Insert(i, item);
+            }
+            ToolStripSeparator movedLine = new ToolStripSeparator();
+            movedLine.Visible = false;
+            moreMenu.Items.Insert(movable.Length, movedLine);
+            EventHandler fit = delegate { FitCommandBar(commands, leftGroup, rightGroup, markerField, movable, movedLine); };
+            commands.SizeChanged += fit;
+            Load += fit;
 
             // Top half: server cards + maintenance.
             TableLayoutPanel cardsRow = new TableLayoutPanel();
@@ -265,6 +286,26 @@ namespace ZodiarkManager
             tray.ContextMenuStrip = trayMenu;
             tray.DoubleClick += delegate { RestoreFromTray(); };
             tray.BalloonTipClicked += delegate { RestoreFromTray(); };
+        }
+
+        private static void FitCommandBar(Control bar, Control left, Control right, Control marker, Button[] movable, ToolStripItem movedLine)
+        {
+            const int widest = 260, narrowest = 150;
+            int room = bar.ClientSize.Width - bar.Padding.Horizontal - left.Controls.Cast<Control>().Sum(x => x.Margin.Horizontal + (x == marker ? 0 : x.Width));
+            int rightWidth = right.Controls.Cast<Control>().Sum(x => x.Margin.Horizontal + x.Width);
+            int moved = 0;
+            while (moved < movable.Length && room - rightWidth < narrowest)
+            {
+                rightWidth -= movable[moved].Margin.Horizontal + movable[moved].Width;
+                moved++;
+            }
+            for (int i = 0; i < movable.Length; i++)
+            {
+                movable[i].Visible = i >= moved;
+                ((ToolStripItem)movable[i].Tag).Visible = i < moved;
+            }
+            movedLine.Visible = moved > 0;
+            marker.Width = Math.Max(narrowest, Math.Min(widest, room - rightWidth));
         }
 
         private Button CommandButton(Control parent, string text, string tip, EventHandler click)
@@ -415,7 +456,7 @@ namespace ZodiarkManager
             foreach (LogTailer t in tailers) t.Poll(store, initial);
             initialLoadDone = true;
             Cursor = Cursors.Default;
-            store.AddPanel("Panel", LogLevel.Info, "Zodiark Manager started. Server root: " + settings.ServerRoot, EntryKind.Panel);
+            store.AddPanel("Manager", LogLevel.Info, "Zodiark Manager started. Server root: " + settings.ServerRoot, EntryKind.Panel);
             foreach (LogView v in views) v.Rebuild();
 
             try { mapExeTime = File.GetLastWriteTime(settings.ExePath("Map")); } catch (Exception) { }
@@ -558,7 +599,7 @@ namespace ZodiarkManager
                     try { st = p.StartTime; } catch (Exception) { }
                     clientPids[p.Id] = st;
                     if (initialLoadDone && (DateTime.Now - st).TotalSeconds < 30)
-                        store.AddPanel("Panel", LogLevel.Info, "Game client started (PID " + p.Id + ").", EntryKind.Panel);
+                        store.AddPanel("Manager", LogLevel.Info, "Game client started (PID " + p.Id + ").", EntryKind.Panel);
                 }
             }
             foreach (int pid in clientPids.Keys.ToList())
@@ -579,12 +620,12 @@ namespace ZodiarkManager
                     if (IsDisposed) return;
                     if (t.Result != null)
                     {
-                        store.AddPanel("Panel", LogLevel.Error, "Game client (PID " + id + ") " + t.Result + ".", EntryKind.Panel);
+                        store.AddPanel("Manager", LogLevel.Error, "Game client (PID " + id + ") " + t.Result + ".", EntryKind.Panel);
                         AddActivity("Client crash", t.Result);
                         Balloon("Game client crashed", t.Result, ToolTipIcon.Error);
                     }
                     else
-                        store.AddPanel("Panel", LogLevel.Info, "Game client closed (PID " + id + ").", EntryKind.Panel);
+                        store.AddPanel("Manager", LogLevel.Info, "Game client closed (PID " + id + ").", EntryKind.Panel);
                 }, TaskScheduler.FromCurrentSynchronizationContext());
             }
 
@@ -702,7 +743,7 @@ namespace ZodiarkManager
                     if (initialLoadDone)
                     {
                         store.AddPanel(e.Source, LogLevel.Error, e.Source + " Server crashed (see the FATAL entry above). Its console is waiting for Enter; use Restart or Stop.", EntryKind.Panel);
-                        Balloon(e.Source + " Server crashed", "Unhandled exception. Its console is waiting for Enter. Use Restart in the panel.", ToolTipIcon.Error);
+                        Balloon(e.Source + " Server crashed", "Unhandled exception. Its console is waiting for Enter. Use Restart in the manager.", ToolTipIcon.Error);
                     }
                 }
                 if (e.Message.StartsWith("Press any key to continue") && c.IsAlive)
@@ -837,7 +878,7 @@ namespace ZodiarkManager
             if (c.InaccessiblePid != 0)
             {
                 // Starting a second copy would fail on the port anyway.
-                string why = c.Key + " Server is already running as administrator (PID " + c.InaccessiblePid + "). Close it first, or run the panel as administrator.";
+                string why = c.Key + " Server is already running as administrator (PID " + c.InaccessiblePid + "). Close it first, or run the manager as administrator.";
                 store.AddPanel(c.Key, LogLevel.Warn, "Not started: " + why, EntryKind.Panel);
                 if (interactive) MessageBox.Show(this, why, "Start", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
@@ -939,7 +980,7 @@ namespace ZodiarkManager
 
         private async Task StartAllCore()
         {
-            store.AddPanel("Panel", LogLevel.Info, "Start All: Lobby and Map, then World once the Map Server is listening.", EntryKind.Panel);
+            store.AddPanel("Manager", LogLevel.Info, "Start All: Lobby and Map, then World once the Map Server is listening.", EntryKind.Panel);
             StartOne(servers["Lobby"], true);
             if (!StartOne(servers["Map"], true)) return;
 
@@ -1128,7 +1169,7 @@ namespace ZodiarkManager
                 n++;
             }
             try { Clipboard.SetText(sb.ToString()); } catch (Exception ex) { MessageBox.Show(this, ex.Message); return; }
-            store.AddPanel("Panel", LogLevel.Info, "Copied " + n + " entries since the last marker (filters of the All tab).", EntryKind.Panel);
+            store.AddPanel("Manager", LogLevel.Info, "Copied " + n + " entries since the last marker (filters of the All tab).", EntryKind.Panel);
         }
 
         private void OpenNotes()
@@ -1169,10 +1210,10 @@ namespace ZodiarkManager
         {
             string error = settings.Save(settingsPath);
             if (error == null) return true;
-            store.AddPanel("Panel", LogLevel.Error, "Settings could not be saved to " + settingsPath + ": " + error, EntryKind.Panel);
+            store.AddPanel("Manager", LogLevel.Error, "Settings could not be saved to " + settingsPath + ": " + error, EntryKind.Panel);
             if (showError)
                 MessageBox.Show(this, "Settings could not be saved.\n\n" + settingsPath + "\n" + error +
-                    "\n\nIf the panel is in a protected folder such as Program Files, move it to a folder you can write to.",
+                    "\n\nIf the manager is in a protected folder such as Program Files, move it to a folder you can write to.",
                     "Zodiark Manager", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
@@ -1192,7 +1233,7 @@ namespace ZodiarkManager
                 settings.ServerRoot = before;
                 return;
             }
-            MessageBox.Show(this, "Server folder set to:\n\n" + settings.ServerRoot + "\n\nThe panel will close now. Open it again to load that folder's logs.",
+            MessageBox.Show(this, "Server folder set to:\n\n" + settings.ServerRoot + "\n\nThe manager will close now. Open it again to load that folder's logs.",
                 "Change server folder", MessageBoxButtons.OK, MessageBoxIcon.Information);
             Close();
         }
@@ -1203,7 +1244,7 @@ namespace ZodiarkManager
             try
             {
                 List<string> made = Shortcuts.Create(exe);
-                store.AddPanel("Panel", LogLevel.Info, "Created shortcuts: " + String.Join(", ", made.ToArray()), EntryKind.Panel);
+                store.AddPanel("Manager", LogLevel.Info, "Created shortcuts: " + String.Join(", ", made.ToArray()), EntryKind.Panel);
                 MessageBox.Show(this, "Created:\n\n" + String.Join("\n", made.ToArray()), "Shortcuts", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
@@ -1249,7 +1290,7 @@ namespace ZodiarkManager
             CopyInto(copy, settings);
             bool saved = SaveSettings(true);
             store.MaxEntries = Math.Max(10000, settings.MaxLogEntries);
-            store.AddPanel("Panel", LogLevel.Info, (saved ? "Settings saved." : "Settings applied for this session only (not saved).") +
+            store.AddPanel("Manager", LogLevel.Info, (saved ? "Settings saved." : "Settings applied for this session only (not saved).") +
                 " Path and port changes apply now; servers already running keep their consoles.", EntryKind.Panel);
             RefreshMaintenance(true);
         }
@@ -1425,10 +1466,10 @@ namespace ZodiarkManager
             if (c.RestartNeeded) notes.Add("New build since this server started: restart to load it.");
             if (BuildStale) notes.Add("Source code is newer than this build: rebuild in Visual Studio.");
             if (PublicAddressAtRisk) notes.Add("public_address is set only in the build folder and a rebuild erases it: set it in the Data folder's lobby_config.ini.");
-            if (alive && c.AttachedExternally) notes.Add("Started outside the panel (attached).");
+            if (alive && c.AttachedExternally) notes.Add("Started outside the manager (attached).");
             if (s == ServerState.StartupFailed) notes.Add("Stopped at a startup error, waiting for a key press. Check the log, then Stop and Start.");
-            if (s == ServerState.Crashed) notes.Add(alive ? "Crashed: its console is waiting for Enter. Use Restart." : "Exited without being stopped from the panel.");
-            if (!alive && c.InaccessiblePid != 0) notes.Add("Running as administrator (PID " + c.InaccessiblePid + "), so the panel can't watch or stop it. Close it, or run the panel as administrator.");
+            if (s == ServerState.Crashed) notes.Add(alive ? "Crashed: its console is waiting for Enter. Use Restart." : "Exited without being stopped from the manager.");
+            if (!alive && c.InaccessiblePid != 0) notes.Add("Running as administrator (PID " + c.InaccessiblePid + "), so the manager can't watch or stop it. Close it, or run the manager as administrator.");
             if (c.Key == "Map" && ScriptsOutOfSync) notes.Add("Build scripts differ from Data\\scripts (see Maintenance).");
             noticeLabel.Text = String.Join("\n", notes.ToArray());
 

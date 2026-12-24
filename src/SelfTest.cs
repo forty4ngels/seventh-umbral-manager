@@ -14,7 +14,7 @@ namespace ZodiarkManager
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("Zodiark Manager self-test " + DateTime.Now);
             sb.AppendLine("Server root: " + settings.ServerRoot + (Settings.IsServerRoot(settings.ServerRoot) ? "" : "  (NOT a server checkout)"));
-            sb.AppendLine("Server checkout found near the panel: " + (Settings.DetectServerRoot() ?? "none"));
+            sb.AppendLine("Server checkout found near the manager: " + (Settings.DetectServerRoot() ?? "none"));
             sb.AppendLine("Version " + MainForm.Version);
             sb.AppendLine();
             try

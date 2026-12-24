@@ -24,7 +24,7 @@ namespace ZodiarkManager
     {
         public long Seq;
         public DateTime Time;
-        public string Source;     // "Lobby", "World", "Map", "Panel", "Note"
+        public string Source;     // "Lobby", "World", "Map", "Manager", "Note"
         public LogLevel Level;
         public string Message;
         public List<string> More; // continuation lines (hex dumps, stack traces, event blocks)
