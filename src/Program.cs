@@ -20,6 +20,9 @@ namespace ZodiarkManager
             string oldSettingsPath = Path.Combine(baseDir, "ServerPanel.settings.xml");
 
             string mode = args.Length > 0 ? args[0] : "";
+            int target;
+            if (mode == "--closeconsole")
+                return args.Length > 1 && int.TryParse(args[1], out target) ? ConsoleClose.RunHelper(target) : ConsoleClose.Failed;
             if (mode == "--selftest")
                 return SelfTest.Run(LoadSettings(settingsPath, oldSettingsPath), args.Length > 1 ? args[1] : Path.Combine(baseDir, "selftest.txt"));
             if (mode == "--makeart" && args.Length > 1)
@@ -39,6 +42,7 @@ namespace ZodiarkManager
             bool smoke = mode == "--smoke";
             string smokeReport = args.Length > 1 ? args[1] : Path.Combine(baseDir, "smoketest.txt");
 
+            int result = 0;
             bool createdNew;
             // The name is the one from before the rename, so an older version and this one can't run at the same time.
             using (Mutex mutex = new Mutex(true, "FFXIV_Meteor_ServerPanel", out createdNew))
@@ -79,6 +83,7 @@ namespace ZodiarkManager
                     Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                     Application.ThreadException += delegate(object s, ThreadExceptionEventArgs e)
                     {
+                        result = 2;
                         File.AppendAllText(smokeReport, "EXCEPTION: " + e.Exception + Environment.NewLine);
                         Application.Exit();
                     };
@@ -88,7 +93,7 @@ namespace ZodiarkManager
                 using (MainForm form = new MainForm(settings, settingsPath, smoke ? smokeReport : null))
                     Application.Run(form);
             }
-            return 0;
+            return result;
         }
 
         // Reads the older version's settings as long as there are none of this one's in the folder.

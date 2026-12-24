@@ -17,10 +17,11 @@ namespace ZodiarkManager
             sb.AppendLine("Server checkout found near the manager: " + (Settings.DetectServerRoot() ?? "none"));
             sb.AppendLine("Version " + MainForm.Version);
             sb.AppendLine();
+            int result = 0;
             try
             {
                 string[] keys = { "Lobby", "World", "Map" };
-                HashSet<int> ports = Net.ListeningPorts();
+                ListeningPorts ports = ListeningPorts.Now();
 
                 foreach (string k in keys)
                 {
@@ -29,8 +30,9 @@ namespace ZodiarkManager
                     string log = settings.LogPath(k, DateTime.Now);
                     sb.AppendLine("  log:      " + log + (File.Exists(log) ? "  (" + new FileInfo(log).Length.ToString("N0") + " bytes)" : "  (no log today)"));
                     sb.AppendLine("  nlog:     " + (NLogLevel.Read(settings.NLogConfigPath(k)) ?? "n/a") + (NLogLevel.AutoReload(settings.NLogConfigPath(k)) ? ", autoReload" : ""));
-                    sb.AppendLine("  port " + settings.Port(k) + ": " + (ports.Contains(settings.Port(k)) ? "listening" : "not listening"));
+                    sb.AppendLine("  port " + settings.Port(k) + ": " + (ports.Any(settings.Port(k)) ? "listening" : "not listening"));
                     ServerController c = new ServerController(k, settings);
+                    c.TryAttach();
                     c.Poll(ports);
                     sb.AppendLine("  process:  " + (c.IsAlive ? "running, PID " + c.Proc.Id + ", started " + c.StartTime.ToString("HH:mm:ss") : "not running"));
 
@@ -76,7 +78,9 @@ namespace ZodiarkManager
                     sb.AppendLine();
                 }
 
-                sb.AppendLine("== Midnight rollover (simulated): " + RolloverTest());
+                string rollover = RolloverTest();
+                if (!rollover.StartsWith("ok")) result = 2;
+                sb.AppendLine("== Midnight rollover (simulated): " + rollover);
 
                 // NLog level change on a temporary copy: flip the level twice and check the file comes back byte for byte.
                 string cfg = settings.NLogConfigPath("Map");
@@ -91,6 +95,7 @@ namespace ZodiarkManager
                     string flipped = NLogLevel.Read(copy);
                     bool ok2 = NLogLevel.Write(copy, lvl, out err2);
                     bool same = before.SequenceEqual(File.ReadAllBytes(copy));
+                    if (!ok1 || !ok2 || !same) result = 2;
                     sb.AppendLine("== NLog level round trip on a copy: " + lvl + " -> " + flipped + " -> " + NLogLevel.Read(copy) +
                         (ok1 && ok2 && same ? ", bytes identical" : ", FAILED " + (err1 ?? err2 ?? "bytes differ")));
                     File.Delete(copy);
@@ -99,20 +104,20 @@ namespace ZodiarkManager
                 ScriptSyncResult r = new ScriptSync().Compare(settings.ScriptsSourceDir(), settings.ScriptsBuildDir());
                 sb.AppendLine("== Scripts: " + r.Describe() + (r.ExtraInBuild.Count > 0 ? ", " + r.ExtraInBuild.Count + " only in build" : ""));
                 foreach (string f in r.Changed.Concat(r.Missing).Take(10)) sb.AppendLine("  " + f);
-                sb.AppendLine("== MySQL " + settings.MySqlHost + ":" + settings.MySqlPort + ": " + (ports.Contains(settings.MySqlPort) ? "listening" : "not listening"));
+                sb.AppendLine("== MySQL " + settings.MySqlHost + ":" + settings.MySqlPort + ": " + (ports.Any(settings.MySqlPort) ? "listening" : "not listening"));
                 string crash = ClientCrashInfo.FindRecentCrash(settings.GameClientProcess, DateTime.Now.AddDays(-2));
                 sb.AppendLine("== Last client crash (2 days): " + (crash ?? "none found"));
                 sb.AppendLine();
-                sb.AppendLine("SELFTEST OK");
-                File.WriteAllText(reportPath, sb.ToString());
-                return 0;
+                sb.AppendLine(result == 0 ? "SELFTEST OK" : "SELFTEST FAILED: see the lines with FAILED above");
             }
             catch (Exception ex)
             {
                 sb.AppendLine("SELFTEST FAILED: " + ex);
-                File.WriteAllText(reportPath, sb.ToString());
-                return 2;
+                result = 2;
             }
+            try { File.WriteAllText(reportPath, sb.ToString()); }
+            catch (Exception) { return 3; } // the report can't be written there
+            return result;
         }
 
         // Lines written to yesterday's file after the last poll, including a final line without a newline,

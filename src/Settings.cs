@@ -45,7 +45,7 @@ namespace ZodiarkManager
         [Category("4. Behaviour"), Description("How server console windows are shown when the manager starts them. In every mode the console opens without taking the focus from the window in front.")]
         public ConsoleWindowMode ConsoleWindow { get; set; }
 
-        [Category("4. Behaviour"), Description("Restart a server automatically if it exits without being stopped from the manager (at most 3 times in 5 minutes).")]
+        [Category("4. Behaviour"), Description("Restart a server automatically if it exits without being stopped from the manager (at most 3 times in 5 minutes). It doesn't cover a Map Server that crashed with its console waiting for Enter: that one is still running, so use Restart.")]
         public bool AutoRestartCrashed { get; set; }
 
         [Category("4. Behaviour"), Description("Seconds to wait for a server's port before reporting it as not listening. Start All waits this long for the Map Server before starting the World Server.")]

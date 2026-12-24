@@ -8,7 +8,7 @@ using System.Threading;
 
 namespace ZodiarkManager
 {
-    // Tests for the program's own code, without a server or a window: test.bat compiles and runs them.
+    // Tests for the program's own code, without a real server or database: test.bat compiles and runs them.
     // They work only in a folder of their own under the temporary folder.
     internal static partial class Tests
     {
@@ -16,8 +16,15 @@ namespace ZodiarkManager
         private static string dir;
 
         [STAThread]
-        private static int Main()
+        private static int Main(string[] args)
         {
+            string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+            if (Path.GetFileName(exe).StartsWith(Prefix)) return StandIn(exe);
+            if (args.Length == 2 && args[0] == "--closeconsole") return ConsoleClose.RunHelper(int.Parse(args[1])); // as in Program.cs
+            if (args.Length == 0) return RunOnOwnDesktop(exe);
+
+            System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall = false;
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Forms.WindowsFormsSynchronizationContext());
             dir = Path.Combine(Path.GetTempPath(), "ZodiarkManager_tests");
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
             Directory.CreateDirectory(dir);
@@ -26,6 +33,13 @@ namespace ZodiarkManager
             Run("Log level", LogLevelTests);
             Run("Scripts", ScriptTests);
             Run("Logs", LogTests);
+            Run("Shortcuts", ShortcutTests);
+            try
+            {
+                Run("Stopping a server", StopTests);
+                Run("The window", FormTests);
+            }
+            finally { KillStandIns(); }
 
             try { Directory.Delete(dir, true); } catch (Exception) { }
             Console.WriteLine();

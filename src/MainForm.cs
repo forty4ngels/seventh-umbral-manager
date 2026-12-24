@@ -185,7 +185,7 @@ namespace ZodiarkManager
             moreMenu.Items.Add(new ToolStripSeparator());
             moreMenu.Items.Add("About", null, delegate
             {
-                MessageBox.Show(this, "Zodiark Manager " + Version + "\n\nStarts, stops and monitors the Project Meteor Lobby, World and Map servers.\n\nMIT licence. See README.md and LICENSE next to the manager.",
+                MessageBox.Show(this, "Zodiark Manager " + Version + "\n\nStarts, stops and monitors the Project Meteor Lobby, World and Map servers.\n\nMIT licence. See README.md and the licence file next to the manager.",
                     "About", MessageBoxButtons.OK, MessageBoxIcon.Information);
             });
             Button more = null;
@@ -456,6 +456,8 @@ namespace ZodiarkManager
 
             Cursor = Cursors.WaitCursor;
             long initial = Math.Max(64, settings.InitialLogKilobytes) * 1024L;
+            // First the servers that already run, then their logs: a crash in the log only counts for a server that is known.
+            foreach (ServerController c in servers.Values) c.TryAttach();
             foreach (LogTailer t in tailers) t.Poll(store, initial);
             initialLoadDone = true;
             Cursor = Cursors.Default;
@@ -497,7 +499,7 @@ namespace ZodiarkManager
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (busy && smokeReport == null)
+            if (busy && smokeReport == null && e.CloseReason != CloseReason.WindowsShutDown)
             {
                 if (MessageBox.Show(this, "A start or stop sequence is still running. Close anyway?", "Zodiark Manager", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
                 {
@@ -515,11 +517,17 @@ namespace ZodiarkManager
             }
             settings.SplitterDistance = mainSplit.SplitterDistance;
             if (smokeReport == null) SaveSettings(false);
+            base.OnFormClosing(e);
+        }
+
+        // Not in OnFormClosing: Windows also calls that to ask about a shutdown, which the user can still cancel.
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
             pollTimer.Stop();
             uiTimer.Stop();
             tray.Visible = false;
             tray.Dispose();
-            base.OnFormClosing(e);
+            base.OnFormClosed(e);
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -554,16 +562,17 @@ namespace ZodiarkManager
         private void PollAll()
         {
             pollTick++;
+            foreach (ServerController c in servers.Values) if (c.Proc == null) c.TryAttach();
             long initial = Math.Max(64, settings.InitialLogKilobytes) * 1024L;
             foreach (LogTailer t in tailers) t.Poll(store, initial);
 
-            HashSet<int> ports = Net.ListeningPorts();
+            ListeningPorts ports = ListeningPorts.Now();
             foreach (ServerController c in servers.Values) c.Poll(ports);
             foreach (ServerCard card in cards.Values) card.UpdateView();
             foreach (string k in Keys3) banner.SetLight(k, ServerCard.StateColor(servers[k].State));
 
             // Database
-            if (Net.IsLocal(settings.MySqlHost)) dbUp = ports.Contains(settings.MySqlPort);
+            if (Net.IsLocal(settings.MySqlHost)) dbUp = ports.Any(settings.MySqlPort);
             else if (pollTick % 5 == 1)
             {
                 string host = settings.MySqlHost;
@@ -579,13 +588,18 @@ namespace ZodiarkManager
 
             entriesStatus.Text = store.Entries.Count.ToString("N0") + " log entries in memory   " + DateTime.Now.ToString("HH:mm:ss");
 
-            bool anyAlive = servers.Values.Any(s => s.IsAlive);
-            stopAllBtn.Enabled = anyAlive && !busy;
-            startAllBtn.Enabled = !busy;
-            restartAllBtn.Enabled = !busy;
+            UpdateCommands();
             // NotifyIcon.Text throws above 63 characters, so cut the text before assigning it.
             string tip = "Zodiark Manager: " + String.Join(", ", Keys3.Select(k => k + " " + (servers[k].State == ServerState.Running ? "up" : ServerController.StateText(servers[k].State).ToLowerInvariant())).ToArray());
             tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
+        }
+
+        private void UpdateCommands()
+        {
+            // Stop All also cancels the automatic restart of a crashed server.
+            stopAllBtn.Enabled = !busy && servers.Values.Any(s => s.IsAlive || s.State == ServerState.Crashed);
+            startAllBtn.Enabled = !busy;
+            restartAllBtn.Enabled = !busy;
         }
 
         private void PollClient()
@@ -807,7 +821,7 @@ namespace ZodiarkManager
             store.AddPanel(c.Key, LogLevel.Error, c.Key + " Server " + how + " (exit code " + c.LastExitCode + ").", EntryKind.Panel);
             Balloon(c.Key + " Server " + how, "Exit code " + c.LastExitCode + " at " + c.LastExitTime.ToString("HH:mm:ss"), ToolTipIcon.Error);
 
-            if (settings.AutoRestartCrashed && c.State == ServerState.Crashed && !busy)
+            if (settings.AutoRestartCrashed && c.State == ServerState.Crashed)
             {
                 if (c.AllowAutoRestart())
                 {
@@ -816,10 +830,12 @@ namespace ZodiarkManager
                     t.Interval = 3000;
                     t.Tick += delegate
                     {
+                        // During a start or stop sequence, look again a second later.
+                        if (busy && !IsDisposed) { t.Interval = 1000; return; }
                         t.Stop();
                         t.Dispose();
                         // The user may have stopped everything or turned auto-restart off in the meantime.
-                        if (busy || !settings.AutoRestartCrashed || c.State != ServerState.Crashed || c.IsAlive) return;
+                        if (IsDisposed || !settings.AutoRestartCrashed || c.State != ServerState.Crashed || c.IsAlive) return;
                         StartOne(c, false);
                     };
                     t.Start();
@@ -831,7 +847,7 @@ namespace ZodiarkManager
 
         private bool CheckDatabase()
         {
-            bool up = Net.IsLocal(settings.MySqlHost) ? Net.ListeningPorts().Contains(settings.MySqlPort) : Net.CanConnect(settings.MySqlHost, settings.MySqlPort, 1500);
+            bool up = Net.IsLocal(settings.MySqlHost) ? ListeningPorts.Now().Any(settings.MySqlPort) : Net.CanConnect(settings.MySqlHost, settings.MySqlPort, 1500);
             dbUp = up;
             if (up) return true;
             return MessageBox.Show(this,
@@ -921,49 +937,72 @@ namespace ZodiarkManager
             }
         }
 
+        // Only one start or stop sequence runs at a time. Its questions belong to it: the tray menu still works while a
+        // message box is open. Returns false if another one is running.
+        private bool Begin(string what)
+        {
+            if (busy)
+            {
+                store.AddPanel("Manager", LogLevel.Info, what + ": not done, because another start or stop is still running.", EntryKind.Panel);
+                return false;
+            }
+            busy = true;
+            UpdateCommands();
+            return true;
+        }
+
+        private void End()
+        {
+            busy = false;
+            if (!IsDisposed) UpdateCommands();
+        }
+
         // Start button on a card.
         public async void StartSingle(ServerController c)
         {
-            if (busy || c.IsAlive) return;
-            if (!CheckDatabase()) return;
-            if (c.Key == "Map" && !PrepareMapStart()) return;
-            if (c.Key == "World" && !servers["Map"].PortListening)
-            {
-                if (MessageBox.Show(this, "The World Server connects to the Map Server when it starts, and the Map Server is not listening yet.\n\nStart World anyway?",
-                    "Start World Server", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            }
-            busy = true;
+            if (c.IsAlive || !Begin("Start " + c.Key)) return;
             try
             {
+                if (!CheckDatabase()) return;
+                if (c.Key == "Map" && !PrepareMapStart()) return;
+                if (c.Key == "World" && !servers["Map"].PortListening)
+                {
+                    if (MessageBox.Show(this, "The World Server connects to the Map Server when it starts, and the Map Server is not listening yet.\n\nStart World anyway?",
+                        "Start World Server", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                }
+                if (IsDisposed) return; // closed from the tray while a question was open
                 StartOne(c, true);
                 await Task.Delay(300);
             }
-            finally { busy = false; }
+            finally { End(); }
         }
 
         public async void StopSingle(ServerController c, bool confirm)
         {
-            if (busy || !c.IsAlive) return;
-            if (confirm && !ConfirmStop(new[] { c })) return;
-            busy = true;
-            try { await StopServers(new[] { c }); }
-            finally { busy = false; }
+            if (!c.IsAlive || !Begin("Stop " + c.Key)) return;
+            try
+            {
+                if (confirm && !ConfirmStop(new[] { c }) || IsDisposed) return;
+                await StopServers(new[] { c });
+            }
+            finally { End(); }
         }
 
         public async void RestartSingle(ServerController c)
         {
-            if (busy) return;
-            if (c.IsAlive && !ConfirmStop(new[] { c })) return;
-            if (!CheckDatabase()) return;
-            if (c.Key == "Map" && !PrepareMapStart()) return;
-            busy = true;
+            if (!Begin("Restart " + c.Key)) return;
             try
             {
+                if (c.IsAlive && !ConfirmStop(new[] { c })) return;
+                if (!CheckDatabase()) return;
+                if (c.Key == "Map" && !PrepareMapStart()) return;
+                if (IsDisposed) return;
                 await StopServers(new[] { c });
+                if (c.IsAlive || IsDisposed) return; // left running
                 await Task.Delay(500);
                 StartOne(c, true);
             }
-            finally { busy = false; }
+            finally { End(); }
         }
 
         private bool ConfirmStop(IEnumerable<ServerController> list)
@@ -986,20 +1025,54 @@ namespace ZodiarkManager
                 store.AddPanel(c.Key, LogLevel.Info, "Stopping " + c.Key + " Server...", EntryKind.Panel);
                 cards[c.Key].UpdateView();
                 ServerController cc = c;
-                await Task.Run(() => cc.Stop(3000));
-                store.AddPanel(c.Key, LogLevel.Info, c.Key + " Server stopped.", EntryKind.Panel);
+                StopResult r = await Task.Run(() => cc.Stop(StopWaitMs));
+                while (r == StopResult.StillRunning && !IsDisposed)
+                {
+                    cards[c.Key].UpdateView();
+                    DialogResult d = MessageBox.Show(this, c.Key + " Server was asked to close, but it is still running" +
+                        (c.Key == "Map" ? ". It may still be saving its players." : ".") +
+                        "\n\nYes: wait another " + StopWaitMs / 1000 + " seconds.\nNo: leave it running.\n\nTo end it by force, choose No and use Windows' Task Manager" +
+                        (c.Key == "Map" ? "; what players did since they were last saved is then lost." : "."),
+                        "Stop " + c.Key + " Server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    if (d != DialogResult.Yes || IsDisposed) break;
+                    r = await Task.Run(() => cc.WaitForStop(StopWaitMs));
+                }
+                if (r == StopResult.NotAsked && !IsDisposed && AskToKill(c))
+                {
+                    await Task.Run(() => cc.Kill());
+                    r = StopResult.Stopped;
+                    store.AddPanel(c.Key, LogLevel.Warn, c.Key + " Server was ended by force" + (c.Key == "Map" ? ", without saving its players." : "."), EntryKind.Panel);
+                }
+                else
+                    store.AddPanel(c.Key, r == StopResult.Stopped ? LogLevel.Info : LogLevel.Warn, c.Key + (r == StopResult.Stopped ? " Server stopped." : " Server is still running."), EntryKind.Panel);
                 cards[c.Key].UpdateView();
             }
         }
 
+        // Windows itself ends a program about 5 seconds after its console window was closed, so a server that was asked
+        // that way is gone by then. One that got Ctrl+Break may take as long as it needs.
+        private const int StopWaitMs = 10000;
+
+        // The request to close could not be delivered. Leaving the server alone is the default answer.
+        private bool AskToKill(ServerController c)
+        {
+            string why = c.Key + " Server was started from another window, and the manager can't ask it to close.\n\nClose it there (the window's X, or Ctrl+C)" +
+                (c.Key == "Map" ? " so that players are saved" : "") + ".\n\n";
+            return MessageBox.Show(this, why + "End it by force instead?" + (c.Key == "Map" ? " What players did since they were last saved is then lost." : ""),
+                "Stop " + c.Key + " Server", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        }
+
         private async void StartAll()
         {
-            if (busy) return;
-            if (!CheckDatabase()) return;
-            if (!servers["Map"].IsAlive && !PrepareMapStart()) return;
-            busy = true;
-            try { await StartAllCore(); }
-            finally { busy = false; }
+            if (!Begin("Start All")) return;
+            try
+            {
+                if (!CheckDatabase()) return;
+                if (!servers["Map"].IsAlive && !PrepareMapStart()) return;
+                if (IsDisposed) return;
+                await StartAllCore();
+            }
+            finally { End(); }
         }
 
         private async Task StartAllCore()
@@ -1010,51 +1083,74 @@ namespace ZodiarkManager
 
             ServerController map = servers["Map"];
             DateTime deadline = DateTime.Now.AddSeconds(Math.Max(5, settings.StartupTimeoutSeconds));
-            while (DateTime.Now < deadline)
+            bool listening = false;
+            while (DateTime.Now < deadline && map.IsAlive && !map.StartupFailedSeen && !map.CrashedWaiting && !IsDisposed)
             {
-                if (Net.ListeningPorts().Contains(map.Port)) break;
-                if (!map.IsAlive) break;
+                listening = ListeningPorts.Now().By(map.Port, map.Proc.Id);
+                if (listening) break;
                 await Task.Delay(500);
             }
+            if (IsDisposed) return;
             if (!map.IsAlive)
             {
                 store.AddPanel("Map", LogLevel.Error, "Map Server ended during startup; World Server not started.", EntryKind.Panel);
                 return;
             }
-            if (!Net.ListeningPorts().Contains(map.Port))
+            if (map.StartupFailedSeen || map.CrashedWaiting)
+            {
+                store.AddPanel("Map", LogLevel.Error, "Map Server has failed; World Server not started. Fix the error in its log, then use Restart on its card and Start All again.", EntryKind.Panel);
+                return;
+            }
+            if (!listening)
             {
                 if (MessageBox.Show(this, "The Map Server is not listening on port " + map.Port + " after " + settings.StartupTimeoutSeconds + " seconds.\n\nStart the World Server anyway?",
-                    "Start All", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                    "Start All", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes || IsDisposed) return;
             }
             StartOne(servers["World"], true);
         }
 
         private async void StopAll(bool confirm)
         {
-            if (busy) return;
             List<ServerController> order = new List<ServerController> { servers["World"], servers["Map"], servers["Lobby"] };
-            if (!order.Any(s => s.IsAlive)) return;
-            if (confirm && !ConfirmStop(order)) return;
-            busy = true;
-            try { await StopServers(order); }
-            finally { busy = false; }
+            if (!order.Any(s => s.IsAlive || s.State == ServerState.Crashed)) return;
+            if (!Begin("Stop All")) return;
+            try
+            {
+                if (confirm && !ConfirmStop(order) || IsDisposed) return;
+                CancelRestarts(order);
+                await StopServers(order);
+            }
+            finally { End(); }
+        }
+
+        // A server that crashed a moment ago may be waiting for its automatic restart.
+        private static void CancelRestarts(IEnumerable<ServerController> list)
+        {
+            foreach (ServerController c in list)
+            {
+                if (c.IsAlive) continue;
+                c.StopRequested = true; // also if the end of the process hasn't been noticed yet
+                c.State = ServerState.Stopped;
+            }
         }
 
         private async void RestartAll()
         {
-            if (busy) return;
-            List<ServerController> order = new List<ServerController> { servers["World"], servers["Map"], servers["Lobby"] };
-            if (!ConfirmStop(order)) return;
-            if (!CheckDatabase()) return;
-            if (!PrepareMapStart()) return;
-            busy = true;
+            if (!Begin("Restart All")) return;
             try
             {
+                List<ServerController> order = new List<ServerController> { servers["World"], servers["Map"], servers["Lobby"] };
+                if (!ConfirmStop(order)) return;
+                if (!CheckDatabase()) return;
+                if (!PrepareMapStart()) return;
+                if (IsDisposed) return;
+                CancelRestarts(order);
                 await StopServers(order);
+                if (IsDisposed) return;
                 await Task.Delay(1000);
                 await StartAllCore();
             }
-            finally { busy = false; }
+            finally { End(); }
         }
 
         // ------------------------------------------------------------------ maintenance actions

@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
 
 namespace ZodiarkManager
 {
@@ -38,50 +39,77 @@ namespace ZodiarkManager
                     string old = Path.Combine(dir, OldName);
                     if (String.IsNullOrEmpty(dir) || !File.Exists(old)) continue;
                     if (!String.Equals(Target(old), oldExe, StringComparison.OrdinalIgnoreCase)) continue;
-                    Create(exe, new[] { dir });
+                    // Only one (own copy) shortcut fits in a folder: one that points at another copy stays, and so does the old one.
+                    string own = Path.Combine(dir, Name);
+                    if (!File.Exists(own)) Create(exe, new[] { dir });
+                    else if (!String.Equals(Target(own), exe, StringComparison.OrdinalIgnoreCase)) continue;
                     File.Delete(old);
                 }
             }
             catch (Exception) { } // a shortcut that can't be replaced must not stop the start
         }
 
+        // The shell's own interface, not WScript.Shell: that one fails for paths with characters outside the Windows code page.
         private static string Target(string lnk)
         {
-            Type shellType = Type.GetTypeFromProgID("WScript.Shell");
-            object shell = Activator.CreateInstance(shellType);
+            IShellLinkW link = (IShellLinkW)new ShellLink();
             try
             {
-                object sc = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnk });
-                try { return sc.GetType().InvokeMember("TargetPath", BindingFlags.GetProperty, null, sc, null) as string; }
-                finally { Marshal.ReleaseComObject(sc); }
+                ((IPersistFile)link).Load(lnk, 0);
+                StringBuilder path = new StringBuilder(1024);
+                link.GetPath(path, path.Capacity, IntPtr.Zero, 0);
+                return path.ToString();
             }
-            finally { Marshal.ReleaseComObject(shell); }
+            finally { Marshal.ReleaseComObject(link); }
         }
 
         private static List<string> Create(string panelExe, string[] folders)
         {
             List<string> made = new List<string>();
-            Type shellType = Type.GetTypeFromProgID("WScript.Shell");
-            object shell = Activator.CreateInstance(shellType);
-            try
+            foreach (string dir in folders)
             {
-                foreach (string dir in folders)
+                if (String.IsNullOrEmpty(dir)) continue;
+                string lnk = Path.Combine(dir, Name);
+                IShellLinkW link = (IShellLinkW)new ShellLink();
+                try
                 {
-                    if (String.IsNullOrEmpty(dir)) continue;
-                    string lnk = Path.Combine(dir, Name);
-                    object sc = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnk });
-                    Type t = sc.GetType();
-                    t.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { panelExe });
-                    t.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(panelExe) });
-                    t.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { panelExe + ",0" });
-                    t.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "Start, stop and monitor the FFXIV 1.0 Lobby, World and Map servers" });
-                    t.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
-                    Marshal.ReleaseComObject(sc);
-                    made.Add(lnk);
+                    link.SetPath(panelExe);
+                    link.SetWorkingDirectory(Path.GetDirectoryName(panelExe));
+                    link.SetIconLocation(panelExe, 0);
+                    link.SetDescription("Start, stop and monitor the FFXIV 1.0 Lobby, World and Map servers");
+                    ((IPersistFile)link).Save(lnk, true);
                 }
+                finally { Marshal.ReleaseComObject(link); }
+                made.Add(lnk);
             }
-            finally { Marshal.ReleaseComObject(shell); }
             return made;
+        }
+
+        [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+        private class ShellLink { }
+
+        // Every method up to the last one used has to be here, in this order.
+        [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+        private interface IShellLinkW
+        {
+            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int max, IntPtr findData, uint flags);
+            void GetIDList(out IntPtr idList);
+            void SetIDList(IntPtr idList);
+            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder text, int max);
+            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir, int max);
+            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int max);
+            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+            void GetHotkey(out short key);
+            void SetHotkey(short key);
+            void GetShowCmd(out int cmd);
+            void SetShowCmd(int cmd);
+            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int max, out int index);
+            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+            void Resolve(IntPtr window, uint flags);
+            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
         }
     }
 }

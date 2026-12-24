@@ -95,6 +95,10 @@ namespace ZodiarkManager
         }
     }
 
+    // How a stop ended. NotAsked: the request to close could not be delivered. StillRunning: it was, but the server
+    // hasn't closed yet. In both cases the server is left running, because ending it would lose what it hasn't saved.
+    public enum StopResult { Stopped, NotAsked, StillRunning }
+
     public enum ServerState { Stopped, Starting, Running, NotListening, Stopping, Crashed, StartupFailed }
 
     // Starts, stops and watches one server process. Processes started outside the panel are found and attached.
@@ -171,16 +175,24 @@ namespace ZodiarkManager
             int inaccessible = 0;
             foreach (Process p in found)
             {
+                // Another copy's server has the same name, so the path decides. MainModule gives the path as the program was
+                // started, which is the one that fits if the server folder is reached through a link.
+                string path = ProcessPath.Of(p.Id);
+                bool ours = path != null && ProcessPath.Same(path, ExePath);
+                if (!ours && path != null)
+                {
+                    try { ours = ProcessPath.Same(p.MainModule.FileName, ExePath); }
+                    catch (Exception) { }
+                    if (!ours) { p.Dispose(); continue; }
+                }
+
                 // Opening the handle now keeps it for the life of the Process object, so HasExited and ExitCode
                 // keep working and the PID can't be reused under us. It fails for a server started elevated
                 // (for example from Visual Studio run as administrator) when the panel isn't.
                 try { IntPtr h = p.Handle; }
                 catch (Exception) { inaccessible = p.Id; continue; }
 
-                bool match = true;
-                try { match = String.Equals(p.MainModule.FileName, ExePath, StringComparison.OrdinalIgnoreCase); }
-                catch (Exception) { /* 32/64-bit mismatch: accept by name */ }
-                if (match)
+                if (ours) // if the path isn't known yet, the next look will tell
                 {
                     InaccessiblePid = 0;
                     Proc = p;
@@ -188,6 +200,7 @@ namespace ZodiarkManager
                     StopRequested = false;
                     StartupFailedSeen = false;
                     CrashedWaiting = false;
+                    ErrorsSinceStart = 0;
                     AttachedExternally = true;
                     ResetCpu();
                     State = ServerState.Starting;
@@ -234,31 +247,51 @@ namespace ZodiarkManager
             State = ServerState.Starting;
         }
 
-        // Blocking: run it off the UI thread.
-        public void Stop(int graceMs)
+        // Blocking: run it off the UI thread. Asks the server to close, the same as a click on its window's X, and waits
+        // for it. Never ends a server by force: see Kill.
+        public StopResult Stop(int waitMs)
         {
-            if (!IsAlive) { State = ServerState.Stopped; return; }
+            if (!IsAlive) { State = ServerState.Stopped; return StopResult.Stopped; }
+            ServerState before = State;
             StopRequested = true;
             State = ServerState.Stopping;
+            bool asked = false;
             try
             {
                 Proc.Refresh();
-                // Close the console window: the server exits as if its window was closed. MainWindowHandle
-                // skips hidden windows, so with ConsoleWindow = Hidden look the console window up directly.
-                if (Proc.MainWindowHandle != IntPtr.Zero)
-                    Proc.CloseMainWindow();
-                else
-                    ConsoleWindow.Close(Proc.Id);
-                if (!Proc.WaitForExit(graceMs))
-                {
-                    Proc.Kill();
-                    Proc.WaitForExit(5000);
-                }
+                // MainWindowHandle skips hidden windows, so with ConsoleWindow = Hidden look the console window up directly.
+                asked = Proc.MainWindowHandle != IntPtr.Zero ? Proc.CloseMainWindow() : ConsoleWindow.Close(Proc.Id);
+                if (!asked) asked = ConsoleClose.Ask(Proc.Id) == ConsoleClose.Sent;
             }
-            catch (Exception)
-            {
-                try { if (!Proc.HasExited) Proc.Kill(); } catch (Exception) { }
-            }
+            catch (Exception) { }
+            return Wait(asked, waitMs, before);
+        }
+
+        // Waits longer for a server that was asked to close.
+        public StopResult WaitForStop(int waitMs)
+        {
+            ServerState before = State;
+            if (IsAlive) State = ServerState.Stopping;
+            return Wait(true, waitMs, before);
+        }
+
+        private StopResult Wait(bool asked, int waitMs, ServerState before)
+        {
+            try { if (Proc.WaitForExit(asked ? waitMs : 0)) { State = ServerState.Stopped; return StopResult.Stopped; } }
+            catch (Exception) { if (!IsAlive) { State = ServerState.Stopped; return StopResult.Stopped; } }
+            State = before;
+            if (asked) return StopResult.StillRunning; // StopRequested stays: when it closes after all, that's no crash
+            StopRequested = false;
+            return StopResult.NotAsked;
+        }
+
+        // Ends the server at once. The Map Server doesn't save its players then, so only after the user chose it.
+        public void Kill()
+        {
+            StopRequested = true;
+            State = ServerState.Stopping;
+            try { Proc.Kill(); Proc.WaitForExit(5000); }
+            catch (Exception) { }
             State = ServerState.Stopped;
         }
 
@@ -270,16 +303,18 @@ namespace ZodiarkManager
         }
 
         // Called about once a second from the UI timer.
-        public void Poll(HashSet<int> listeningPorts)
+        // Call TryAttach before, so that a server started outside the manager is found.
+        public void Poll(ListeningPorts ports)
         {
-            PortListening = listeningPorts.Contains(Port);
-
-            if (Proc == null)
+            Process proc = Proc;
+            if (proc == null)
             {
+                // Here the port tells whether another program uses it.
+                PortListening = ports.Any(Port);
                 if (State != ServerState.Crashed && State != ServerState.StartupFailed) State = ServerState.Stopped;
-                TryAttach();
                 return;
             }
+            PortListening = ports.By(Port, proc.Id);
 
             bool exited;
             try { exited = Proc.HasExited; } catch (Exception) { exited = true; }

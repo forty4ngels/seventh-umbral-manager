@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Net;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -247,18 +245,6 @@ namespace ZodiarkManager
 
     public static class Net
     {
-        public static HashSet<int> ListeningPorts()
-        {
-            HashSet<int> ports = new HashSet<int>();
-            try
-            {
-                foreach (IPEndPoint ep in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())
-                    ports.Add(ep.Port);
-            }
-            catch (Exception) { }
-            return ports;
-        }
-
         public static bool IsLocal(string host)
         {
             return host == "127.0.0.1" || host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "::1";
