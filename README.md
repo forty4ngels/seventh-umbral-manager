@@ -1,17 +1,20 @@
-<p align="center"><img src="docs/banner.png" alt="FFXIV 1.0 Server Panel" width="100%"></p>
+<p align="center"><img src="docs/banner.png" alt="Zodiark Manager" width="100%"></p>
 
-# FFXIV 1.0 Server Panel
+# Zodiark Manager
 
 **One window to start, stop and watch the three servers of a FINAL FANTASY XIV 1.0 private server.**
 
-Part of the FFXIV 1.0 restoration project: Server (private for now) · [Calamity Launcher](https://github.com/forty4ngels/calamity-launcher) · **Server Panel**
+Part of the FFXIV 1.0 restoration project: Zodiark Server (private for now) · [Zodiark Launcher](https://github.com/forty4ngels/zodiark-launcher) · **Zodiark Manager**
+
+> [!NOTE]
+> Until version 1.1.1 this program was called FFXIV 1.0 Server Panel. It was renamed to avoid a conflict with [SeventhUmbral](https://github.com/jpd002/SeventhUmbral), an earlier FFXIV 1.23b server emulator whose name the project's repositories used to share. [Updating](#updating-from-ffxiv-10-server-panel) keeps your settings.
 
 **At a glance**
 
 - **What it is:** A Windows control panel for a Project Meteor server: Start All / Stop All in the right order, live logs, crash alerts, and the routine fixes after a rebuild.
 - **Who it's for:** Whoever runs the server on their PC. Players don't need it.
 - **Start here:** [Install](#install), then [First run](#first-run).
-- **Version:** 1.1.1 (24 December 2026, tag `v1.1.1`, on the [Releases page](https://github.com/forty4ngels/seventh-umbral-manager/releases)). See [Changes](#changes).
+- **Version:** 1.2.0 (not released yet; the newest release on the [Releases page](https://github.com/forty4ngels/zodiark-manager/releases) is 1.1.1, under the old name). See [Changes](#changes).
 - **Requirements:** Windows 10 or 11, a built server checkout, MySQL ([details](#requirements)).
 - **Licence:** [MIT](#licence)
 
@@ -33,7 +36,7 @@ Part of the FFXIV 1.0 restoration project: Server (private for now) · [Calamity
 
 ## What it does
 
-The panel starts and stops the Lobby, World and Map servers, shows all three logs live in one window, and handles the routine steps after you rebuild the server.
+Zodiark Manager (called "the panel" below) starts and stops the Lobby, World and Map servers, shows all three logs live in one window, and handles the routine steps after you rebuild the server.
 
 The project aims to match the original game at patch 1.23b as closely as possible. What doesn't match it yet is listed in the server's own repository, which is private for now. The panel also works with your own checkout of [Project Meteor](https://bitbucket.org/Ioncannon/project-meteor-server), the server this project builds on; the few parts that need a newer server say so.
 
@@ -48,12 +51,12 @@ The project aims to match the original game at patch 1.23b as closely as possibl
 
 ### Option 1: download a release
 
-1. Download `ServerPanel-<version>.zip` from the [Releases page](https://github.com/forty4ngels/seventh-umbral-manager/releases) and unzip it anywhere, for example `C:\Tools\ServerPanel`.
-2. Run `ServerPanel.exe`. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
+1. Download `ZodiarkManager-<version>.zip` from the [Releases page](https://github.com/forty4ngels/zodiark-manager/releases) and unzip it anywhere, for example `C:\Tools\ZodiarkManager`.
+2. Run `ZodiarkManager.exe`. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
 
 ### Option 2: run the installer
 
-From version 1.1.0, run `ServerPanelSetup-<version>.exe` from the [Releases page](https://github.com/forty4ngels/seventh-umbral-manager/releases). It adds a Start Menu shortcut and an uninstaller; see [The installer](#the-installer) below. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
+Run `ZodiarkManagerSetup-<version>.exe` from the [Releases page](https://github.com/forty4ngels/zodiark-manager/releases). It adds a Start Menu shortcut and an uninstaller; see [The installer](#the-installer) below. If Windows SmartScreen warns about an unknown publisher, choose **More info** and then **Run anyway**.
 
 ### Option 3: build it yourself
 
@@ -63,19 +66,27 @@ No Visual Studio is needed:
 .\build.bat
 ```
 
-This creates `bin\ServerPanel.exe`. You can also open `ServerPanel.csproj` in Visual Studio.
+This creates `bin\ZodiarkManager.exe`. You can also open `ZodiarkManager.csproj` in Visual Studio.
 
-If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed (free; `winget install JRSoftware.InnoSetup`), `build.bat` also builds the installer, `dist\ServerPanelSetup-<version>.exe`, from `installer\ServerPanel.iss`. For it, the panel draws its own icon and the installer's pictures into `obj\`, and a second copy of the panel is built with that icon in `obj\installer\`. The game's icon never goes into the installer. Without Inno Setup the installer step is skipped and the panel is built as usual.
+If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed (free; `winget install JRSoftware.InnoSetup`), `build.bat` also builds the installer, `dist\ZodiarkManagerSetup-<version>.exe`, from `installer\ZodiarkManager.iss`. For it, the panel draws its own icon and the installer's pictures into `obj\`, and a second copy of the panel is built with that icon in `obj\installer\`. The game's icon never goes into the installer. Without Inno Setup the installer step is skipped and the panel is built as usual.
 
 ### The installer
 
-`ServerPanelSetup-<version>.exe` installs the panel for your Windows user only, into `%LOCALAPPDATA%\Programs\FFXIV 1.0 Server Panel`, without an administrator prompt. It is per-user only because the panel keeps its settings and marker notes next to its exe, and a Program Files folder can't be written to. It adds a Start Menu shortcut called "FFXIV 1.0 Server Panel", optionally a desktop shortcut, and an entry under **Settings > Apps** to uninstall it. Running a newer installer updates the installation in place. If the panel is open, setup offers to close it; the servers keep running.
+`ZodiarkManagerSetup-<version>.exe` installs the panel for your Windows user only, into `%LOCALAPPDATA%\Programs\Zodiark Manager`, without an administrator prompt. It is per-user only because the panel keeps its settings and marker notes next to its exe, and a Program Files folder can't be written to. It adds a Start Menu shortcut called "Zodiark Manager", optionally a desktop shortcut, and an entry under **Settings > Apps** to uninstall it. Running a newer installer updates the installation in place. If the panel is open, setup offers to close it; the servers keep running.
 
-The installer's shortcuts are named "FFXIV 1.0 Server Panel" so they never replace the "FFXIV Server Panel" shortcuts made from the panel's **More** menu, which may point at a copy you built yourself.
+The installer's shortcuts are named "Zodiark Manager" so they never replace the "Zodiark Manager (own copy)" shortcuts made from the panel's **More** menu, which may point at a copy you built yourself.
 
-Uninstalling removes the panel and its shortcuts. Your settings (`ServerPanel.settings.xml`) and marker notes (`notes\`) stay in the install folder, so a reinstall remembers them; delete the folder by hand to remove them too.
+Uninstalling removes the panel and its shortcuts. Your settings (`ZodiarkManager.settings.xml`) and marker notes (`notes\`) stay in the install folder, so a reinstall remembers them; delete the folder by hand to remove them too.
 
 On first start an installed panel usually finds no server checkout near it, so it asks you to choose the server folder.
+
+### Updating from FFXIV 1.0 Server Panel
+
+- **Installed version (1.1.0 or 1.1.1):** run the new installer. It updates the panel in the folder it is already in (the folder keeps its old name), removes `ServerPanel.exe` and the old shortcuts, and adds the new ones. A shortcut pinned to the taskbar has to be pinned again.
+- **Zip:** unzip the new version into the folder of the old one, then delete `ServerPanel.exe` before you start `ZodiarkManager.exe`. In a new folder it starts without your settings; copy `ServerPanel.settings.xml` and `notes\` there first to keep them.
+- **Your own build:** run `build.bat` again. `bin\ServerPanel.exe` stays there until you delete it.
+
+On its first start the panel copies `ServerPanel.settings.xml` to `ZodiarkManager.settings.xml`; the old file stays as it was. If `ServerPanel.exe` is gone, "FFXIV Server Panel" shortcuts that pointed at it are replaced as well. The old and the new version can't run at the same time.
 
 ## First run
 
@@ -86,7 +97,7 @@ On first start an installed panel usually finds no server checkout near it, so i
    - the phpMyAdmin address.
 3. **Shortcuts (optional):** **More > Create desktop and Start menu shortcuts**.
 
-Settings are saved next to the exe in `ServerPanel.settings.xml`. Marker notes go to a `notes` folder next to the exe unless `NotesFolder` is set.
+Settings are saved next to the exe in `ZodiarkManager.settings.xml`. Marker notes go to a `notes` folder next to the exe unless `NotesFolder` is set.
 
 ## The icon
 
@@ -95,16 +106,16 @@ The panel uses the FFXIV 1.0 client's icon, but it never includes that icon itse
 - **At run time,** the window and tray use the game's icon when the panel can find the client. It checks `GameClientPath` in Settings, then a running client, then installed programs, then the usual install folders. Once the client has been seen running, its path is remembered.
 - **When you build with `build.bat`,** the icon is also built into the exe, so Explorer and the taskbar show it. `build.bat` finds the client the same way, or you can name it: `build.bat "C:\...\FINAL FANTASY XIV\ffxivgame.exe"`. This is done only when `assets\icon.ico` doesn't exist yet; delete that file to take the icon again. The extracted copy goes to `assets\icon.ico`, which is never committed.
 - **Shortcuts made from the panel** use the game's icon even when the exe has no icon built in.
-- **The installer and the copy it installs** use the panel's own icon instead: the red moon on a dark rounded square with a gold rim and three gold lights, drawn by the panel during the build, like Calamity Launcher's. The installed panel's window still switches to the game's icon once it finds the client. From 1.1.0, any build that has neither icon (a release zip on a PC without the game) shows this drawn icon in its window instead of the blank Windows one.
+- **The installer and the copy it installs** use the panel's own icon instead: the red moon on a dark rounded square with a gold rim and three gold lights, drawn by the panel during the build, like Zodiark Launcher's. The installed panel's window still switches to the game's icon once it finds the client. From 1.1.0, any build that has neither icon (a release zip on a PC without the game) shows this drawn icon in its window instead of the blank Windows one.
 
 ## The look
 
-The banner at the top of this README (`docs\banner.png`) is drawn by the panel too, from the same artwork: run `ServerPanel.exe --makebanner docs\banner.png` to draw it again after a change to the colours, the icon or the wordmark. It's the one picture kept in the repository; it uses the panel's own icon, never the game's.
+The banner at the top of this README (`docs\banner.png`) is drawn by the panel too, from the same artwork: run `ZodiarkManager.exe --makebanner docs\banner.png` to draw it again after a change to the colours, the icon or the wordmark. It's the one picture kept in the repository; it uses the panel's own icon, never the game's.
 
-From 1.1.0 the panel uses the same dark look as Calamity Launcher, the project's client launcher, so the two read as one set:
+From 1.1.0 the panel uses the same dark look as Zodiark Launcher (then called Calamity Launcher), the project's client launcher, so the two read as one set:
 
 - dark navy windows with gold accents, and a dark title bar on Windows 10 (version 2004 or later) and Windows 11;
-- a slim banner across the top: a night sky with the red moon and a falling star, the "Server Panel" wordmark with a 1.0 badge, and a light for each server (green running, gold starting or stopping, amber not listening, red crashed, grey stopped);
+- a slim banner across the top: a night sky with the red moon and a falling star, the "Zodiark Manager" wordmark with a 1.0 badge, and a light for each server (green running, gold starting or stopping, amber not listening, red crashed, grey stopped);
 - a gold **Start All** button, the one gold button in the window; every other button has the same rounded shape, soft highlight and inner rim in dark slate, lighter under the mouse and darker when pressed (the Save button in Settings has a gold edge);
 - the server and Maintenance boxes as dark cards with serif gold titles;
 - log views with a dark background, colours chosen to read on it, drawn tabs (an Errors tab with unread errors shows in red), and dark scroll bars on Windows 10 (version 1809 or later) and Windows 11.
@@ -172,31 +183,29 @@ A rebuild puts back each server's own `NLog.config`, with the log level it has i
 
 | Command | What it does |
 |---|---|
-| `ServerPanel.exe --selftest [report.txt]` | Parses today's logs without opening a window and reports entry counts, recent errors, log levels, script sync, ports, processes and the last client crash. Also simulates a midnight log rollover and an NLog level change on a temporary copy. |
-| `ServerPanel.exe --smoke [report.txt]` | Opens the window for a few seconds, then writes a report and a screenshot. |
-| `ServerPanel.exe --extract-icon out.ico [ffxivgame.exe]` | Writes the game client's icon to `out.ico`. `build.bat` uses this. |
-| `ServerPanel.exe --makeart <folder>` | Writes the panel's own drawn icon and the installer's pictures. `build.bat` uses this. |
-| `ServerPanel.exe --makebanner <file>` | Draws the README banner (`docs\banner.png`). Since 1.1.1. |
+| `ZodiarkManager.exe --selftest [report.txt]` | Parses today's logs without opening a window and reports entry counts, recent errors, log levels, script sync, ports, processes and the last client crash. Also simulates a midnight log rollover and an NLog level change on a temporary copy. |
+| `ZodiarkManager.exe --smoke [report.txt]` | Opens the window for a few seconds, then writes a report and a screenshot. |
+| `ZodiarkManager.exe --extract-icon out.ico [ffxivgame.exe]` | Writes the game client's icon to `out.ico`. `build.bat` uses this. |
+| `ZodiarkManager.exe --makeart <folder>` | Writes the panel's own drawn icon and the installer's pictures. `build.bat` uses this. |
+| `ZodiarkManager.exe --makebanner <file>` | Draws the README banner (`docs\banner.png`). Since 1.1.1. |
 
 ## Making a release
 
 1. Change the version in `src\AssemblyInfo.cs`.
-2. Run `release.bat`. It builds `dist\ServerPanel-<version>.zip` containing `ServerPanel.exe`, `README.md`, `CHANGELOG.md`, `LICENSE` and `docs\banner.png`. The release exe is built without the game icon.
-3. Run `build.bat` with Inno Setup 6 installed to build `dist\ServerPanelSetup-<version>.exe` (see [The installer](#the-installer)).
-4. Tag the release commit `v<version>` (for example `v1.1.1`), the same scheme as Calamity Launcher; every version from `v1.0.0` is tagged. Push the tag.
+2. Run `release.bat`. It builds `dist\ZodiarkManager-<version>.zip` containing `ZodiarkManager.exe`, `README.md`, `CHANGELOG.md`, `LICENSE` and `docs\banner.png`. The release exe is built without the game icon.
+3. Run `build.bat` with Inno Setup 6 installed to build `dist\ZodiarkManagerSetup-<version>.exe` (see [The installer](#the-installer)).
+4. Tag the release commit `v<version>` (for example `v1.2.0`), the same scheme as Zodiark Launcher; every version from `v1.0.0` is tagged. Push the tag.
 5. Make a GitHub release on that tag, attach the zip and the installer, and put their SHA-256 values in the notes. `dist\` isn't committed.
 
 ## Changes
 
-Current version: 1.1.1 (24 December 2026). Every version's changes are in [`CHANGELOG.md`](CHANGELOG.md).
+Current version: 1.2.0 (not released yet). Every version's changes are in [`CHANGELOG.md`](CHANGELOG.md).
 
-New in 1.1.1:
-- Server consoles open without taking the focus, in every console mode: a server started or restarted from the panel no longer pulls the window in front (a game, for example) away. If this way of starting fails, the panel starts the server the old way. Not yet tested with a game in front.
-- The README banner, drawn by the panel (`--makebanner`).
-- The zip and the installer also contain `CHANGELOG.md` and the banner, so the README's picture and changelog link work in the download.
-- This README no longer links to the project's private server repository, and says which parts need a newer server than the original Project Meteor.
+New in 1.2.0:
+- The new name, Zodiark Manager, in the window, the tray, the installer, the shortcuts and the file names. Starting, stopping and watching the servers work as before.
+- Updating over 1.1.0 or 1.1.1 keeps the settings and replaces the old program file and shortcuts (see [Updating](#updating-from-ffxiv-10-server-panel)).
 
-1.1.0 (17 December 2026) brought the new look (see [The look](#the-look)) and the installer (see [The installer](#the-installer)).
+1.1.1 (24 December 2026): server consoles open without taking the focus. 1.1.0 (17 December 2026): the new look (see [The look](#the-look)) and the installer (see [The installer](#the-installer)).
 
 ## Known issues
 
@@ -212,7 +221,7 @@ New in 1.1.1:
 - **The panel checks only one thing in the server's config files.** It warns when `public_address` is set only in the Lobby Server's build folder (a rebuild erases it there; set it in `Data\lobby_config.ini`). Nothing else in the config files is checked.
 - **The stale-build check uses file times only.** It compares each exe with the newest `.cs` file of that server and of `Common Class Lib`. A checkout, merge or branch switch that rewrites `.cs` files flags the build as stale even when the code didn't change. Changes to other files (`.csproj`, `.bat`, scripts) are not counted.
 
-Apart from these, no open bugs are known in the panel itself as of 24 December 2026. 1.1.1 was tested that day beside a checkout of the original Project Meteor code: it found the checkout on first start, opened, and read its log levels and scripts; with no checkout nearby it asked for the folder. No servers were started in that test, so starting and stopping were not repeated on the finished 1.1.1. A fuller check of 1.1.0 on 20 December, against this project's server build: it builds with no warnings and passes its self-test. With MySQL stopped, **Start All** warned that the database was not reachable before starting anything. With MySQL running, all three servers were listening within 7 seconds, and **Stop All** stopped them in 2 seconds. A panel opened while the servers were running picked them up. The two warnings added in 1.0.3 were checked after a real rebuild on 17 December, and both correctly stayed off: the exes were newer than every `.cs` file, and `public_address` was set in both copies of `lobby_config.ini`. Neither warning has yet been seen to switch on in real use.
+Apart from these, no open bugs are known in the panel itself as of 24 December 2026. 1.2.0 was tested that day with stand-in programs in place of the servers: updating over 1.1.0 and 1.1.1, Start All, Stop All, and picking up servers that were already running. It has not yet been tested with real servers, or with a game in front while they start. 1.1.1 was tested the same day beside a checkout of the original Project Meteor code: it found the checkout on first start, opened, and read its log levels and scripts; with no checkout nearby it asked for the folder. No servers were started in that test, so starting and stopping real servers was last tested with 1.1.0. A fuller check of 1.1.0 on 20 December, against this project's server build: it builds with no warnings and passes its self-test. With MySQL stopped, **Start All** warned that the database was not reachable before starting anything. With MySQL running, all three servers were listening within 7 seconds, and **Stop All** stopped them in 2 seconds. A panel opened while the servers were running picked them up. The two warnings added in 1.0.3 were checked after a real rebuild on 17 December, and both correctly stayed off: the exes were newer than every `.cs` file, and `public_address` was set in both copies of `lobby_config.ini`. Neither warning has yet been seen to switch on in real use.
 
 ## Licence
 

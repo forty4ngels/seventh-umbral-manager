@@ -3,7 +3,7 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace ServerPanel
+namespace ZodiarkManager
 {
     static class Program
     {
@@ -15,8 +15,9 @@ namespace ServerPanel
             ToolStripManager.Renderer = Theme.Renderer;
 
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string settingsPath = Path.Combine(baseDir, "ServerPanel.settings.xml");
-            Settings settings = Settings.Load(settingsPath);
+            string settingsPath = Path.Combine(baseDir, "ZodiarkManager.settings.xml");
+            bool carriedOver;
+            Settings settings = LoadSettings(baseDir, settingsPath, out carriedOver);
 
             string mode = args.Length > 0 ? args[0] : "";
             if (mode == "--selftest")
@@ -41,11 +42,12 @@ namespace ServerPanel
             string smokeReport = args.Length > 1 ? args[1] : Path.Combine(baseDir, "smoketest.txt");
 
             bool createdNew;
+            // The name is the one from before the rename, so an older version and this one can't run at the same time.
             using (Mutex mutex = new Mutex(true, "FFXIV_Meteor_ServerPanel", out createdNew))
             {
                 if (!createdNew && !smoke)
                 {
-                    MessageBox.Show("The server panel is already open.", "Server Panel", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("Zodiark Manager is already open (or its older version, FFXIV 1.0 Server Panel).", "Zodiark Manager", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 1;
                 }
 
@@ -55,8 +57,10 @@ namespace ServerPanel
                     string saveError = settings.Save(settingsPath);
                     if (saveError != null)
                         MessageBox.Show("The server folder could not be saved, so the panel will ask for it again next time.\n\n" +
-                            settingsPath + "\n" + saveError, "Server Panel setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            settingsPath + "\n" + saveError, "Zodiark Manager setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
+
+                if (carriedOver && !smoke) GameClient.ReplaceOldShortcuts(settings);
 
                 if (smoke)
                 {
@@ -75,6 +79,22 @@ namespace ServerPanel
             return 0;
         }
 
+        // Until version 1.1.1 the program was called FFXIV 1.0 Server Panel and kept its settings in ServerPanel.settings.xml.
+        // The first start of a newer version in the same folder copies them; the old file is left alone.
+        private static Settings LoadSettings(string baseDir, string settingsPath, out bool carriedOver)
+        {
+            carriedOver = false;
+            string old = Path.Combine(baseDir, "ServerPanel.settings.xml");
+            if (File.Exists(settingsPath) || !File.Exists(old)) return Settings.Load(settingsPath);
+            try
+            {
+                File.Copy(old, settingsPath, false);
+                carriedOver = true;
+            }
+            catch (Exception) { }
+            return Settings.Load(old);
+        }
+
         // First run (or the saved folder has gone): use a server checkout found near the panel, or ask for one.
         // Returns false if the user cancels.
         public static bool ChooseServerRoot(Settings settings, bool firstRun)
@@ -89,7 +109,7 @@ namespace ServerPanel
                         ? "Found " + count + " Project Meteor server checkouts. The most recently built one is:"
                         : "Found a Project Meteor server checkout at:";
                     DialogResult r = MessageBox.Show(head + "\n\n" + found + "\n\nUse this folder? Choose No to pick a different one.",
-                        "Server Panel setup", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                        "Zodiark Manager setup", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                     if (r == DialogResult.Cancel) return false;
                     if (r == DialogResult.Yes) { settings.ServerRoot = found; return true; }
                 }
@@ -98,7 +118,7 @@ namespace ServerPanel
                     string why = String.IsNullOrEmpty(settings.ServerRoot)
                         ? "Choose the server checkout folder: the one that contains 'Lobby Server', 'World Server', 'Map Server' and 'Data'."
                         : "The server folder\n\n" + settings.ServerRoot + "\n\nno longer contains the server projects. Choose the server checkout folder.";
-                    if (MessageBox.Show(why, "Server Panel setup", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return false;
+                    if (MessageBox.Show(why, "Zodiark Manager setup", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return false;
                 }
             }
 
@@ -112,12 +132,12 @@ namespace ServerPanel
                     if (d.ShowDialog() != DialogResult.OK) return false;
                     if (Settings.IsServerRoot(d.SelectedPath)) { settings.ServerRoot = d.SelectedPath; return true; }
                     if (MessageBox.Show("That folder doesn't contain 'Lobby Server', 'World Server' and 'Map Server'.\n\nChoose again?",
-                        "Server Panel setup", MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) != DialogResult.Retry) return false;
+                        "Zodiark Manager setup", MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) != DialogResult.Retry) return false;
                 }
             }
         }
 
-        // ServerPanel.exe --extract-icon <out.ico> [path\to\ffxivgame.exe]
+        // ZodiarkManager.exe --extract-icon <out.ico> [path\to\ffxivgame.exe]
         // Used by build.bat. Exit code 0 = written, 3 = game client not found, 4 = no icon in it.
         private static int ExtractIcon(Settings settings, string[] args)
         {

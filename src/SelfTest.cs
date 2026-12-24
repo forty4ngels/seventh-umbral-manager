@@ -4,15 +4,15 @@ using System.IO;
 using System.Linq;
 using System.Text;
 
-namespace ServerPanel
+namespace ZodiarkManager
 {
-    // ServerPanel.exe --selftest [report]: checks parsing and detection against the real files without opening a window.
+    // ZodiarkManager.exe --selftest [report]: checks parsing and detection against the real files without opening a window.
     public static class SelfTest
     {
         public static int Run(Settings settings, string reportPath)
         {
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("Server panel self-test " + DateTime.Now);
+            sb.AppendLine("Zodiark Manager self-test " + DateTime.Now);
             sb.AppendLine("Server root: " + settings.ServerRoot + (Settings.IsServerRoot(settings.ServerRoot) ? "" : "  (NOT a server checkout)"));
             sb.AppendLine("Server checkout found near the panel: " + (Settings.DetectServerRoot() ?? "none"));
             string game = GameClient.Find(settings);
@@ -84,7 +84,7 @@ namespace ServerPanel
                 string cfg = settings.NLogConfigPath("Map");
                 if (File.Exists(cfg))
                 {
-                    string copy = Path.Combine(Path.GetTempPath(), "ServerPanel_selftest_NLog.config");
+                    string copy = Path.Combine(Path.GetTempPath(), "ZodiarkManager_selftest_NLog.config");
                     File.Copy(cfg, copy, true);
                     byte[] before = File.ReadAllBytes(copy);
                     string lvl = NLogLevel.Read(copy);
@@ -121,7 +121,7 @@ namespace ServerPanel
         // must still be read when the tailer moves on to today's file.
         private static string RolloverTest()
         {
-            string root = Path.Combine(Path.GetTempPath(), "ServerPanel_selftest_logs");
+            string root = Path.Combine(Path.GetTempPath(), "ZodiarkManager_selftest_logs");
             try
             {
                 if (Directory.Exists(root)) Directory.Delete(root, true);

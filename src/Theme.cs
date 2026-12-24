@@ -5,12 +5,12 @@ using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace ServerPanel
+namespace ZodiarkManager
 {
-    // The panel's dark look, matching Calamity Launcher: the same colours, plus helpers that style the stock controls.
+    // The panel's dark look, matching Zodiark Launcher: the same colours, plus helpers that style the stock controls.
     internal static class Theme
     {
-        // Shared with Calamity Launcher.
+        // Shared with Zodiark Launcher.
         public static readonly Color Window = Color.FromArgb(18, 20, 28);
         public static readonly Color Footer = Color.FromArgb(13, 15, 21);
         public static readonly Color FieldBack = Color.FromArgb(27, 31, 43);
@@ -294,7 +294,7 @@ namespace ServerPanel
     }
 
     // A text box on the dark theme: a borderless TextBox inside a panel that draws a thin border,
-    // gold while the box has the focus. (From Calamity Launcher.)
+    // gold while the box has the focus. (From Zodiark Launcher.)
     internal sealed class Field : Panel
     {
         public readonly TextBox Box;
@@ -641,7 +641,7 @@ namespace ServerPanel
     }
 
     // The one gold button of a window (Start All): rounded, with a gold gradient, a soft highlight along the top,
-    // serif lettering and an optional play triangle. (From Calamity Launcher.)
+    // serif lettering and an optional play triangle. (From Zodiark Launcher.)
     internal sealed class GoldButton : Button
     {
         private bool hover, pressed;

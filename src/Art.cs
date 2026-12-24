@@ -7,9 +7,9 @@ using System.Drawing.Text;
 using System.IO;
 using System.Windows.Forms;
 
-namespace ServerPanel
+namespace ZodiarkManager
 {
-    // The panel's artwork, all drawn in code and matching Calamity Launcher: a night sky with a red moon and a
+    // The panel's artwork, all drawn in code and matching Zodiark Launcher: a night sky with a red moon and a
     // falling star, and a serif wordmark. Nothing here comes from the game.
     internal static class Art
     {
@@ -175,7 +175,7 @@ namespace ServerPanel
 
         // ------------------------------------------------------------------ icon and installer pictures
 
-        // The panel's own icon at one size: the red moon on a dark rounded square with a gold rim, like Calamity
+        // The panel's own icon at one size: the red moon on a dark rounded square with a gold rim, like Zodiark
         // Launcher's, with three small gold lights below the moon for the three servers. Used where the game's
         // icon must not go: the installer and the copy of the panel it installs.
         public static Bitmap DrawIcon(int size)
@@ -291,8 +291,8 @@ namespace ServerPanel
                 FontFamily serif = Serif();
                 Color light = Color.FromArgb(246, 234, 200);
                 Color deep = Color.FromArgb(196, 160, 82);
-                DrawCentred(g, "SERVER", serif, 22 * k, 2.5f * k, width, height * 0.62f + 2 * k, light, deep);
-                DrawCentred(g, "PANEL", serif, 12 * k, 6 * k, width, height * 0.62f + 32 * k, Theme.GoldLight, Theme.Gold);
+                DrawCentred(g, "ZODIARK", serif, 22 * k, 2.5f * k, width, height * 0.62f + 2 * k, light, deep);
+                DrawCentred(g, "MANAGER", serif, 12 * k, 6 * k, width, height * 0.62f + 32 * k, Theme.GoldLight, Theme.Gold);
 
                 RectangleF badge = new RectangleF((width - 38 * k) / 2f, height * 0.62f + 56 * k, 38 * k, 22 * k);
                 using (GraphicsPath frame = RoundedRectangle(badge, 3 * k))
@@ -335,7 +335,7 @@ namespace ServerPanel
 
         // The README's banner (docs\banner.png): the panel's own icon, the wordmark with its 1.0 badge,
         // a lit light for each server, and the sky with the moon and falling star, 1280 x 320 with
-        // transparent rounded corners. Written by ServerPanel.exe --makebanner <file>; draw it again
+        // transparent rounded corners. Written by ZodiarkManager.exe --makebanner <file>; draw it again
         // after a change to the palette, the icon or the wordmark.
         public static void WriteReadmeBanner(string file)
         {
@@ -359,8 +359,8 @@ namespace ServerPanel
                     DrawSky(g, new Rectangle(0, 0, W, H));
                     PointF centre = new PointF(W - 150, 128);
                     DrawMoon(g, centre, 76);
-                    PointF head = new PointF(centre.X - 250, centre.Y + 50);
-                    DrawMeteor(g, head, new PointF(head.X + 210, head.Y - 92), 1.9f);
+                    PointF head = new PointF(centre.X - 205, centre.Y + 62);
+                    DrawMeteor(g, head, new PointF(head.X + 165, head.Y - 72), 1.9f);
 
                     // The icon at the left, on a soft gold glow.
                     FillGlow(g, new PointF(150, 160), 150, Color.FromArgb(55, Theme.GoldLight));
@@ -372,7 +372,7 @@ namespace ServerPanel
                     Color light = Color.FromArgb(246, 234, 200);
                     Color deep = Color.FromArgb(196, 160, 82);
                     float left = 286;
-                    float width = DrawSpacedText(g, "SERVER PANEL", serif, 62, new PointF(left, 72), 7, light, deep);
+                    float width = DrawSpacedText(g, "ZODIARK MANAGER", serif, 50, new PointF(left, 80), 5.5f, light, deep);
 
                     RectangleF badge = new RectangleF(left + width + 22, 96, 72, 40);
                     using (GraphicsPath box = RoundedRectangle(badge, 6))
@@ -435,7 +435,7 @@ namespace ServerPanel
         }
     }
 
-    // The strip across the top of the main window: night sky, the "Server Panel" wordmark with a 1.0 badge,
+    // The strip across the top of the main window: night sky, the "Zodiark Manager" wordmark with a 1.0 badge,
     // a light for each server, and the red moon with a falling star at the right.
     internal sealed class Banner : Control
     {
@@ -484,7 +484,7 @@ namespace ServerPanel
             Color light = Color.FromArgb(246, 234, 200);
             Color deep = Color.FromArgb(196, 160, 82);
             float left = 20 * scale;
-            float width = Art.DrawSpacedText(g, "SERVER PANEL", serif, 25 * scale, new PointF(left, 9 * scale), 3.2f * scale, light, deep);
+            float width = Art.DrawSpacedText(g, "ZODIARK MANAGER", serif, 25 * scale, new PointF(left, 9 * scale), 3.2f * scale, light, deep);
 
             RectangleF badge = new RectangleF(left + width + 12 * scale, 13 * scale, 34 * scale, 19 * scale);
             using (GraphicsPath frame = Art.RoundedRectangle(badge, 3 * scale))

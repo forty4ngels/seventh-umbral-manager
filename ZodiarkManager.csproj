@@ -6,8 +6,8 @@
     <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
     <ProjectGuid>{6B1E8C52-3F0A-4D7E-9A41-2C5D7F3B9E10}</ProjectGuid>
     <OutputType>WinExe</OutputType>
-    <RootNamespace>ServerPanel</RootNamespace>
-    <AssemblyName>ServerPanel</AssemblyName>
+    <RootNamespace>ZodiarkManager</RootNamespace>
+    <AssemblyName>ZodiarkManager</AssemblyName>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
     <OutputPath>bin\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -26,7 +26,7 @@
   </PropertyGroup>
   <ItemGroup Condition="Exists('assets\icon.ico')">
     <EmbeddedResource Include="assets\icon.ico">
-      <LogicalName>ServerPanel.app.ico</LogicalName>
+      <LogicalName>ZodiarkManager.app.ico</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>

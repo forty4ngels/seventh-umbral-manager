@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Windows.Forms;
 
-namespace ServerPanel
+namespace ZodiarkManager
 {
     // One filtered view over the shared LogStore (a tab: All, Map, World, Lobby or Errors).
     public class LogView : UserControl

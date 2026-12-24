@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-namespace ServerPanel
+namespace ZodiarkManager
 {
     public class MainForm : Form
     {
@@ -64,7 +64,7 @@ namespace ServerPanel
             this.smokeReport = smokeReport;
             store.MaxEntries = Math.Max(10000, settings.MaxLogEntries);
 
-            Text = "FFXIV 1.0 Server Panel " + Version + "  —  " + settings.ServerRoot;
+            Text = "Zodiark Manager " + Version + "  —  " + settings.ServerRoot;
             Icon = LoadAppIcon();
             KeyPreview = true;
             Font = new Font("Segoe UI", 9f);
@@ -153,7 +153,7 @@ namespace ServerPanel
         {
             banner = new Banner();
             banner.Dock = DockStyle.Top;
-            banner.Caption = "FINAL FANTASY XIV 1.0  ·  Seventh Umbral Servers  ·  version " + Version;
+            banner.Caption = "FINAL FANTASY XIV 1.0  ·  Zodiark Servers  ·  version " + Version;
 
             // Command bar: the gold Start All and its partners at the left, the marker in the middle, the rest at the right.
             Panel commands = new Panel();
@@ -212,7 +212,7 @@ namespace ServerPanel
             moreMenu.Items.Add(new ToolStripSeparator());
             moreMenu.Items.Add("About", null, delegate
             {
-                MessageBox.Show(this, "FFXIV 1.0 Server Panel " + Version + "\n\nStarts, stops and monitors the Project Meteor Lobby, World and Map servers.\n\nMIT licence. See README.md and LICENSE next to the panel.",
+                MessageBox.Show(this, "Zodiark Manager " + Version + "\n\nStarts, stops and monitors the Project Meteor Lobby, World and Map servers.\n\nMIT licence. See README.md and LICENSE next to the panel.",
                     "About", MessageBoxButtons.OK, MessageBoxIcon.Information);
             });
             Button more = null;
@@ -286,15 +286,15 @@ namespace ServerPanel
 
             tray = new NotifyIcon();
             tray.Icon = Icon;
-            tray.Text = "FFXIV 1.0 Server Panel";
+            tray.Text = "Zodiark Manager";
             tray.Visible = true;
             ContextMenuStrip trayMenu = new ContextMenuStrip();
             Theme.StyleMenu(trayMenu);
-            trayMenu.Items.Add("Show panel", null, delegate { RestoreFromTray(); });
+            trayMenu.Items.Add("Show Zodiark Manager", null, delegate { RestoreFromTray(); });
             trayMenu.Items.Add("Start All", null, delegate { StartAll(); });
             trayMenu.Items.Add("Stop All", null, delegate { StopAll(true); });
             trayMenu.Items.Add(new ToolStripSeparator());
-            trayMenu.Items.Add("Close panel (servers keep running)", null, delegate { Close(); });
+            trayMenu.Items.Add("Close Zodiark Manager (servers keep running)", null, delegate { Close(); });
             tray.ContextMenuStrip = trayMenu;
             tray.DoubleClick += delegate { RestoreFromTray(); };
             tray.BalloonTipClicked += delegate { RestoreFromTray(); };
@@ -448,7 +448,7 @@ namespace ServerPanel
             foreach (LogTailer t in tailers) t.Poll(store, initial);
             initialLoadDone = true;
             Cursor = Cursors.Default;
-            store.AddPanel("Panel", LogLevel.Info, "Server panel started. Server root: " + settings.ServerRoot, EntryKind.Panel);
+            store.AddPanel("Panel", LogLevel.Info, "Zodiark Manager started. Server root: " + settings.ServerRoot, EntryKind.Panel);
             foreach (LogView v in views) v.Rebuild();
 
             try { mapExeTime = File.GetLastWriteTime(settings.ExePath("Map")); } catch (Exception) { }
@@ -471,7 +471,7 @@ namespace ServerPanel
             if (WindowState == FormWindowState.Minimized && settings.MinimizeToTray && tray != null)
             {
                 Hide();
-                tray.ShowBalloonTip(1500, "Server panel", "Still running here. Double-click to open.", ToolTipIcon.Info);
+                tray.ShowBalloonTip(1500, "Zodiark Manager", "Still running here. Double-click to open.", ToolTipIcon.Info);
             }
         }
 
@@ -486,7 +486,7 @@ namespace ServerPanel
         {
             if (busy && smokeReport == null)
             {
-                if (MessageBox.Show(this, "A start or stop sequence is still running. Close anyway?", "Server panel", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                if (MessageBox.Show(this, "A start or stop sequence is still running. Close anyway?", "Zodiark Manager", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
                 {
                     e.Cancel = true;
                     return;
@@ -571,7 +571,7 @@ namespace ServerPanel
             startAllBtn.Enabled = !busy;
             restartAllBtn.Enabled = !busy;
             // NotifyIcon.Text throws above 63 characters, so cut the text before assigning it.
-            string tip = "Server panel: " + String.Join(", ", Keys3.Select(k => k + " " + (servers[k].State == ServerState.Running ? "up" : ServerController.StateText(servers[k].State).ToLowerInvariant())).ToArray());
+            string tip = "Zodiark Manager: " + String.Join(", ", Keys3.Select(k => k + " " + (servers[k].State == ServerState.Running ? "up" : ServerController.StateText(servers[k].State).ToLowerInvariant())).ToArray());
             tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
         }
 
@@ -1207,7 +1207,7 @@ namespace ServerPanel
             if (showError)
                 MessageBox.Show(this, "Settings could not be saved.\n\n" + settingsPath + "\n" + error +
                     "\n\nIf the panel is in a protected folder such as Program Files, move it to a folder you can write to.",
-                    "Server Panel", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "Zodiark Manager", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
 
@@ -1234,16 +1234,9 @@ namespace ServerPanel
         private void CreateShortcuts()
         {
             string exe = Application.ExecutablePath;
-            // Explorer shows the exe's own icon if one was built in; otherwise point the shortcut at the game client's icon.
-            string iconSource = exe;
-            if (!GameClient.PanelHasBuiltInIcon())
-            {
-                string game = GameClient.Find(settings);
-                if (game != null) iconSource = game;
-            }
             try
             {
-                List<string> made = GameClient.CreateShortcuts(exe, iconSource);
+                List<string> made = GameClient.CreateShortcuts(exe, GameClient.ShortcutIcon(exe, settings));
                 store.AddPanel("Panel", LogLevel.Info, "Created shortcuts: " + String.Join(", ", made.ToArray()), EntryKind.Panel);
                 MessageBox.Show(this, "Created:\n\n" + String.Join("\n", made.ToArray()), "Shortcuts", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }

@@ -3,11 +3,11 @@ using System.ComponentModel;
 using System.IO;
 using System.Xml.Serialization;
 
-namespace ServerPanel
+namespace ZodiarkManager
 {
     public enum ConsoleWindowMode { Minimized, Normal, Hidden }
 
-    // Saved next to the exe as ServerPanel.settings.xml. Edited through the Settings dialog (a PropertyGrid).
+    // Saved next to the exe as ZodiarkManager.settings.xml. Edited through the Settings dialog (a PropertyGrid).
     public class Settings
     {
         [Category("1. Paths"), Description("Root of the server checkout (contains 'Lobby Server', 'World Server', 'Map Server' and 'Data').")]

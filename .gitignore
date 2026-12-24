@@ -1,4 +1,4 @@
-# Build output, local settings and marker notes (bin\ also holds ServerPanel.settings.xml and notes\)
+# Build output, local settings and marker notes (bin\ also holds ZodiarkManager.settings.xml and notes\)
 bin/
 obj/
 dist/

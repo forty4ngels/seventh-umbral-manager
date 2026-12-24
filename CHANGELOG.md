@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 (not released yet)
+
+- **New name: Zodiark Manager**, before "FFXIV 1.0 Server Panel". The project is renamed to avoid a conflict with an earlier FFXIV 1.23b server emulator that is already called SeventhUmbral (jpd002/SeventhUmbral). The new name is in the window title, banner, tray, message boxes, installer, shortcuts and the list of installed apps. The repository is now `zodiark-manager` (the old address forwards), and Calamity Launcher is now Zodiark Launcher.
+- File names: `ZodiarkManager.exe`, `ZodiarkManager.settings.xml`, `ZodiarkManager-<version>.zip` and `ZodiarkManagerSetup-<version>.exe`. The first start in the folder of an older version copies the settings from `ServerPanel.settings.xml` and leaves that file alone.
+- The installer replaces 1.1.0 and 1.1.1 in the folder they are in, and removes `ServerPanel.exe` and the old shortcuts. New installations go into `%LOCALAPPDATA%\Programs\Zodiark Manager`.
+- The shortcuts from the **More** menu are now called "Zodiark Manager (own copy)". Old "FFXIV Server Panel" shortcuts are replaced on the first start after an update if they pointed at the `ServerPanel.exe` that the update removed.
+- An older version and this one still can't run at the same time.
+- Tested, with installers built under a test ID and stand-in programs in place of the servers: updating over 1.1.0 (while it was open; setup closed it) and over 1.1.1. The settings and notes were kept, the old program file and shortcuts were gone, and the new ones worked. An older version, or a second copy, says that it is already open. Start All and Stop All worked, and starting the servers did not change the window in front. Servers kept running when the program closed, and the next start picked them up. Uninstalling left only the settings and notes. Not tested: real servers with 1.2.0, and a game in front while they start.
+
 ## 1.1.1 (2026-12-24)
 
 - Server consoles open without taking the focus. Minimized starts them minimized and Normal at normal size, both without activating the window (`CreateProcess` with `SW_SHOWMINNOACTIVE` or `SW_SHOWNOACTIVATE`); Hidden is unchanged. Before, Minimized and Normal made the new console the active window, which pulled a game in front out of focus. If `CreateProcess` fails (for example for an exe that must run as administrator), the panel starts the server through the shell as before. The help text of `ConsoleWindow` in Settings says this too, and explains the servers' own `quiet_start` setting.

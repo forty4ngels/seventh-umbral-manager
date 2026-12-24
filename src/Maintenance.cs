@@ -8,7 +8,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace ServerPanel
+namespace ZodiarkManager
 {
     // Reads and changes the file logger level in a server's NLog.config
     // (the line  <logger name='*' minlevel='Info' writeTo='file' />  that a rebuild resets).

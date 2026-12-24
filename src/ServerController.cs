@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-namespace ServerPanel
+namespace ZodiarkManager
 {
     // Finds a process's console window, including a hidden one, and asks it to close.
     internal static class ConsoleWindow
