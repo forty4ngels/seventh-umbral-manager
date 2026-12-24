@@ -75,7 +75,7 @@ The installer's shortcuts are named "FFXIV 1.0 Server Panel" so they never repla
 
 Uninstalling removes the panel and its shortcuts. Your settings (`ServerPanel.settings.xml`) and marker notes (`notes\`) stay in the install folder, so a reinstall remembers them; delete the folder by hand to remove them too.
 
-On first start an installed panel won't find a server checkout beside it, so it asks you to choose the server folder.
+On first start an installed panel usually finds no server checkout near it, so it asks you to choose the server folder.
 
 ## First run
 
@@ -93,7 +93,7 @@ Settings are saved next to the exe in `ServerPanel.settings.xml`. Marker notes g
 The panel uses the FFXIV 1.0 client's icon, but it never includes that icon itself, because the icon belongs to Square Enix. It reads the icon from your own installed `ffxivgame.exe`.
 
 - **At run time,** the window and tray use the game's icon when the panel can find the client. It checks `GameClientPath` in Settings, then a running client, then installed programs, then the usual install folders. Once the client has been seen running, its path is remembered.
-- **When you build with `build.bat`,** the icon is also built into the exe, so Explorer and the taskbar show it. `build.bat` finds the client the same way, or you can name it: `build.bat "C:\...\FINAL FANTASY XIV\ffxivgame.exe"`. The extracted copy goes to `assets\icon.ico`, which is never committed.
+- **When you build with `build.bat`,** the icon is also built into the exe, so Explorer and the taskbar show it. `build.bat` finds the client the same way, or you can name it: `build.bat "C:\...\FINAL FANTASY XIV\ffxivgame.exe"`. This is done only when `assets\icon.ico` doesn't exist yet; delete that file to take the icon again. The extracted copy goes to `assets\icon.ico`, which is never committed.
 - **Shortcuts made from the panel** use the game's icon even when the exe has no icon built in.
 - **The installer and the copy it installs** use the panel's own icon instead: the red moon on a dark rounded square with a gold rim and three gold lights, drawn by the panel during the build, like Calamity Launcher's. The installed panel's window still switches to the game's icon once it finds the client. From 1.1.0, any build that has neither icon (a release zip on a PC without the game) shows this drawn icon in its window instead of the blank Windows one.
 
@@ -116,15 +116,18 @@ All of it is drawn in code. Nothing comes from the game except the window icon, 
 ### Servers
 
 - **Status cards:** each server shows its state, PID, uptime, CPU, RAM, whether its port is listening, and errors logged since start.
-- **Start All:** checks MySQL is reachable, starts Lobby and Map, waits for the Map Server's port, then starts World. The World Server needs the Map Server already listening when it starts.
+- **Start All:** checks MySQL is reachable, starts Lobby and Map, waits for the Map Server's port, then starts World. The World Server connects to the Map Server when it starts.
 - **Stop All:** stops World, then Map, then Lobby, with a warning if the game client is running.
+- **Restart All:** stops all three servers, then does the same as Start All.
 - **Each server** has its own Start, Stop and Restart buttons.
 - **Servers started elsewhere** (from Visual Studio or Explorer) are found and attached to automatically.
 - **Problems it flags:**
   - **Startup failure:** a server waiting at "Press any key to continue" after a startup error.
   - **Crash:** an exit you didn't request from the panel, shown with a tray notification. Optional auto-restart is limited to 3 restarts in 5 minutes.
   - **Restart needed:** shown when the server's exe was rebuilt after it started.
-- **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden. In every mode the console opens without taking the focus, so servers can start and stop in the background while a game or another program is in front. Servers built from the server's branch `claude/console-upgrades-00a5c0`, which isn't merged yet, also minimize their own console as they start, so with them Normal ends up minimized too; set `quiet_start=false` in the `[Console]` section of a server's config file to keep its console at normal size.
+  - **Rebuild needed:** shown when a server's source code is newer than its exe.
+  - **`public_address` at risk:** shown on the Lobby card when it is set only in the build folder, where a rebuild erases it.
+- **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden. On `main`, not yet in 1.1.0, the console opens without taking the focus in every mode, so servers can start and stop in the background while a game or another program is in front. A server with the quiet start (not in the server's `master` yet) also minimizes its own console as it starts, so with it Normal ends up minimized too; set `quiet_start=false` in the `[Console]` section of that server's config file to keep its console at normal size.
 - **Stopping a server** closes its console window, the same as clicking its X. A server still running after 3 seconds is killed.
 
 ### Logs
@@ -162,7 +165,7 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 - **A card says the server is running as administrator.** It was started elevated (for example from Visual Studio run as administrator), so the panel can't watch or stop it. Close it and start it from the panel, or run the panel as administrator too.
 - **A card says Crashed while the server's window is still open.** The Map Server logged an unhandled exception (the FATAL entry in its log) and its console is waiting for Enter. Use Restart.
 - **Startup failed.** The server stopped at a startup error, usually the database: check that MySQL is running and check the server's `.ini` settings, then Stop and Start.
-- **World Server logs "Failed to connect".** It started before the Map Server was listening. Use Start All, or restart World once Map is running.
+- **World Server logs "Failed to connect".** It started before the Map Server was listening. Current servers try again by themselves when a player logs in. If that doesn't help, restart World once Map is running. **Start All** avoids this.
 - **No logs appear.** Check the server folder (**More > Change server folder...**) and `BuildConfiguration` in Settings. The panel reads `<server>\bin\<BuildConfiguration>\logs\`.
 
 ## Command line
@@ -173,7 +176,7 @@ A rebuild resets each server's `NLog.config` to Info and can leave the Map Serve
 | `ServerPanel.exe --smoke [report.txt]` | Opens the window for a few seconds, then writes a report and a screenshot. |
 | `ServerPanel.exe --extract-icon out.ico [ffxivgame.exe]` | Writes the game client's icon to `out.ico`. `build.bat` uses this. |
 | `ServerPanel.exe --makeart <folder>` | Writes the panel's own drawn icon and the installer's pictures. `build.bat` uses this. |
-| `ServerPanel.exe --makebanner <file>` | Draws the README banner (`docs\banner.png`). |
+| `ServerPanel.exe --makebanner <file>` | Draws the README banner (`docs\banner.png`). Not in 1.1.0. |
 
 ## Making a release
 
@@ -194,17 +197,17 @@ Since 1.1.0, not yet in a release:
 ## Known issues
 
 > [!NOTE]
-> **In short:** Windows may warn about the unsigned installer, a few parts stay light-coloured, and after every Visual Studio rebuild you have to click the panel's fix for log levels and scripts.
+> **In short:** Windows may warn about the unsigned installer, a few parts stay light-coloured, and a Visual Studio rebuild resets the log levels and leaves old scripts in place until the panel's fix is used.
 
 - **The installer is not code-signed,** so Windows SmartScreen may warn about an unknown publisher when you run it. Choose **More info** and then **Run anyway**. Only a code-signing certificate removes this warning.
 - **Some parts stay in the light Windows style (1.1.0):** message boxes, tooltips, the folder and file pickers, and the drop-down list of the Level box. On Windows 10 before version 2004 the title bar stays light too, and before version 1809 the scroll bars do.
 - **Servers started as administrator can't be watched or stopped** by a panel that is not itself running as administrator (Windows does not allow it). The card says so; this is a limit, not a bug.
-- **A Visual Studio rebuild resets each server's NLog level to Info and leaves the build folder's scripts out of date.** The panel notices and offers the fix (Maintenance box, **Sync now**), but it has to be clicked after every rebuild.
+- **A Visual Studio rebuild resets each server's NLog level to Info and leaves the build folder's scripts out of date.** The panel notices. For the Map Server it offers both fixes before the next start (`CheckBeforeMapStart`), or applies them by itself when `AutoFixAfterBuild` is on (off by default; the panel must be open during the rebuild). The log levels of the Lobby and World Servers have to be set back by hand in the Maintenance box.
 - **Release builds have no game icon.** The icon is extracted from the player's own `ffxivgame.exe` at build time and is never distributed.
 - **The panel checks only one thing in the server's config files.** It warns when `public_address` is set only in the Lobby Server's build folder (a rebuild erases it there; set it in `Data\lobby_config.ini`, see the server's setup guide). Nothing else in the config files is checked.
 - **The stale-build check uses file times only.** It compares each exe with the newest `.cs` file of that server and of `Common Class Lib`. A checkout, merge or branch switch that rewrites `.cs` files flags the build as stale even when the code didn't change. Changes to other files (`.csproj`, `.bat`, scripts) are not counted.
 
-No open bugs are known in the panel itself as of 20 December 2026. A check of 1.1.0 that day against the current server build: it builds with no warnings and passes its self-test. With MySQL stopped, **Start All** warned that the database was not reachable before starting anything. With MySQL running, all three servers were listening within 7 seconds, and **Stop All** stopped them in 2 seconds. A panel opened while the servers were running picked them up. The two warnings added in 1.0.3 were checked after a real rebuild on 17 December, and both correctly stayed off: the exes were newer than every `.cs` file, and `public_address` was set in both copies of `lobby_config.ini`. Neither warning has yet been seen to switch on in real use.
+No open bugs are known in the panel itself as of 20 December 2026. The check below was done on 1.1.0 and does not cover the start without focus, added on 21 December. A check of 1.1.0 that day against the current server build: it builds with no warnings and passes its self-test. With MySQL stopped, **Start All** warned that the database was not reachable before starting anything. With MySQL running, all three servers were listening within 7 seconds, and **Stop All** stopped them in 2 seconds. A panel opened while the servers were running picked them up. The two warnings added in 1.0.3 were checked after a real rebuild on 17 December, and both correctly stayed off: the exes were newer than every `.cs` file, and `public_address` was set in both copies of `lobby_config.ini`. Neither warning has yet been seen to switch on in real use.
 
 ## Licence
 
