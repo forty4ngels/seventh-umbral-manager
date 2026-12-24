@@ -721,7 +721,7 @@ namespace ZodiarkManager
             }
             else if (!lvl.Equals("Debug", StringComparison.OrdinalIgnoreCase) || !r.InSync)
             {
-                msg.Append(" Use the Maintenance panel to fix (or turn on AutoFixAfterBuild in Settings).");
+                msg.Append(" Use the Maintenance box to fix (or turn on AutoFixAfterBuild in Settings).");
             }
             if (servers["Map"].IsAlive) msg.Append(" Restart the Map Server to load the new build.");
             store.AddPanel("Map", LogLevel.Warn, msg.ToString(), EntryKind.Panel);
@@ -1357,12 +1357,12 @@ namespace ZodiarkManager
             Font = new Font("Segoe UI", 9f);
 
             TableLayoutPanel t = new TableLayoutPanel();
-            t.Dock = DockStyle.Fill;
+            t.Dock = DockStyle.Top;
+            t.AutoSize = true;
             t.ColumnCount = 1;
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f)); // as wide as the card, so the buttons wrap in a narrow one
             t.RowCount = 6;
-            for (int i = 0; i < 5; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            for (int i = 0; i < 6; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             stateLabel = new Label();
             stateLabel.AutoSize = true;
@@ -1407,7 +1407,13 @@ namespace ZodiarkManager
             Btn(b2, "Folder", delegate { form.OpenPath(c.BinDir); });
             t.Controls.Add(b2, 0, 5);
 
-            Controls.Add(t);
+            // A small card gets a scroll bar, so long notices never push the buttons out of reach.
+            Panel scroll = new Panel();
+            scroll.Dock = DockStyle.Fill;
+            scroll.AutoScroll = true;
+            Theme.UseDarkScrollBars(scroll);
+            scroll.Controls.Add(t);
+            Controls.Add(scroll);
             UpdateView();
         }
 

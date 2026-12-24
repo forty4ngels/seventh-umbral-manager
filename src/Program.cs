@@ -16,12 +16,12 @@ namespace ZodiarkManager
 
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string settingsPath = Path.Combine(baseDir, "ZodiarkManager.settings.xml");
-            bool carriedOver;
-            Settings settings = LoadSettings(baseDir, settingsPath, out carriedOver);
+            // Until version 1.1.1 the program was called FFXIV 1.0 Server Panel and kept its settings in this file.
+            string oldSettingsPath = Path.Combine(baseDir, "ServerPanel.settings.xml");
 
             string mode = args.Length > 0 ? args[0] : "";
             if (mode == "--selftest")
-                return SelfTest.Run(settings, args.Length > 1 ? args[1] : Path.Combine(baseDir, "selftest.txt"));
+                return SelfTest.Run(LoadSettings(settingsPath, oldSettingsPath), args.Length > 1 ? args[1] : Path.Combine(baseDir, "selftest.txt"));
             if (mode == "--makeart" && args.Length > 1)
             {
                 // Used by build.bat: the installer's icon and pictures are drawn by the panel itself,
@@ -49,6 +49,7 @@ namespace ZodiarkManager
                     return 1;
                 }
 
+                Settings settings = LoadSettings(settingsPath, oldSettingsPath);
                 if (!smoke && !Settings.IsServerRoot(settings.ServerRoot))
                 {
                     if (!ChooseServerRoot(settings, true)) return 1;
@@ -58,7 +59,16 @@ namespace ZodiarkManager
                             settingsPath + "\n" + saveError, "Zodiark Manager setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
 
-                if (carriedOver && !smoke) Shortcuts.ReplaceOld();
+                if (!smoke)
+                {
+                    // Only now, when this start goes through: until then the older version may still change its settings.
+                    if (!File.Exists(settingsPath) && File.Exists(oldSettingsPath))
+                    {
+                        try { File.Copy(oldSettingsPath, settingsPath, false); }
+                        catch (Exception) { } // the settings are loaded, and are saved when the window closes
+                    }
+                    Shortcuts.ReplaceOld();
+                }
 
                 if (smoke)
                 {
@@ -77,20 +87,10 @@ namespace ZodiarkManager
             return 0;
         }
 
-        // Until version 1.1.1 the program was called FFXIV 1.0 Server Panel and kept its settings in ServerPanel.settings.xml.
-        // The first start of a newer version in the same folder copies them; the old file is left alone.
-        private static Settings LoadSettings(string baseDir, string settingsPath, out bool carriedOver)
+        // Reads the older version's settings as long as there are none of this one's in the folder.
+        private static Settings LoadSettings(string settingsPath, string oldSettingsPath)
         {
-            carriedOver = false;
-            string old = Path.Combine(baseDir, "ServerPanel.settings.xml");
-            if (File.Exists(settingsPath) || !File.Exists(old)) return Settings.Load(settingsPath);
-            try
-            {
-                File.Copy(old, settingsPath, false);
-                carriedOver = true;
-            }
-            catch (Exception) { }
-            return Settings.Load(old);
+            return Settings.Load(File.Exists(settingsPath) || !File.Exists(oldSettingsPath) ? settingsPath : oldSettingsPath);
         }
 
         // First run (or the saved folder has gone): use a server checkout found near the panel, or ask for one.

@@ -7,14 +7,14 @@
 Part of the FFXIV 1.0 restoration project: Zodiark Server (private for now) · [Zodiark Launcher](https://github.com/forty4ngels/zodiark-launcher) · **Zodiark Manager**
 
 > [!NOTE]
-> Until version 1.1.1 this program was called FFXIV 1.0 Server Panel. It was renamed to avoid a conflict with [SeventhUmbral](https://github.com/jpd002/SeventhUmbral), an earlier FFXIV 1.23b server emulator whose name the project's repositories used to share. [Updating](#updating-from-ffxiv-10-server-manager) keeps your settings.
+> Until version 1.1.1 this program was called FFXIV 1.0 Server Panel. It was renamed to avoid a conflict with [SeventhUmbral](https://github.com/jpd002/SeventhUmbral), an earlier FFXIV 1.23b server emulator whose name the project's repositories used to share. [Updating](#updating-from-ffxiv-10-server-panel) keeps your settings.
 
 **At a glance**
 
 - **What it is:** A Windows control panel for a Project Meteor server: Start All / Stop All in the right order, live logs, crash alerts, and the routine fixes after a rebuild.
 - **Who it's for:** Whoever runs the server on their PC. Players don't need it.
 - **Start here:** [Install](#install), then [First run](#first-run).
-- **Version:** 1.2.0 (not released yet; the newest release on the [Releases page](https://github.com/forty4ngels/zodiark-manager/releases) is 1.1.1, under the old name). See [Changes](#changes).
+- **Version:** 1.2.0 (24 December 2026), on the [Releases page](https://github.com/forty4ngels/zodiark-manager/releases). See [Changes](#changes).
 - **Requirements:** Windows 10 or 11, a built server checkout, MySQL ([details](#requirements)).
 - **Licence:** [MIT](#licence)
 
@@ -76,7 +76,7 @@ If [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed (free; `winget
 
 The installer's shortcuts are named "Zodiark Manager" so they never replace the "Zodiark Manager (own copy)" shortcuts made from the manager's **More** menu, which may point at a copy you built yourself.
 
-Uninstalling removes the manager and its shortcuts. Your settings (`ZodiarkManager.settings.xml`) and marker notes (`notes\`) stay in the install folder, so a reinstall remembers them; delete the folder by hand to remove them too.
+Uninstalling removes the manager and its shortcuts. Your settings (`ZodiarkManager.settings.xml`) and marker notes (`notes\`) stay in the install folder, so a reinstall into the same folder remembers them; delete the folder by hand to remove them too. If you updated from 1.1.0 or 1.1.1, that folder still has the old name, `FFXIV 1.0 Server Panel`: choose it in setup when you reinstall.
 
 On first start an installed manager usually finds no server checkout near it, so it asks you to choose the server folder.
 
@@ -193,14 +193,14 @@ A rebuild puts back each server's own `NLog.config`, with the log level it has i
 
 ## Changes
 
-Current version: 1.2.0 (not released yet). Every version's changes are in [`CHANGELOG.md`](CHANGELOG.md).
+Current version: 1.2.0 (24 December 2026). Every version's changes are in [`CHANGELOG.md`](CHANGELOG.md).
 
 New in 1.2.0:
 - The new name, Zodiark Manager, in the window, the tray, the installer, the shortcuts and the file names. Starting, stopping and watching the servers work as before.
 - New art, drawn for the project: the Zodiark emblem as the icon and at the top of the window, and violet and silver instead of navy and gold (see [The look](#the-look)).
 - The program always shows its own icon, never the game's.
-- In a narrow window the command bar's buttons no longer cover each other, and the server cards' buttons and notices wrap.
-- Updating over 1.1.0 or 1.1.1 keeps the settings and replaces the old program file and shortcuts (see [Updating](#updating-from-ffxiv-10-server-manager)).
+- In a narrow window the command bar's buttons no longer cover each other, and the server cards' buttons and notices wrap, with a scroll bar when they need more room.
+- Updating over 1.1.0 or 1.1.1 keeps the settings and replaces the old program file and shortcuts (see [Updating](#updating-from-ffxiv-10-server-panel)).
 
 1.1.1 (24 December 2026): server consoles open without taking the focus. 1.1.0 (17 December 2026): the new look (see [The look](#the-look)) and the installer (see [The installer](#the-installer)).
 
@@ -217,7 +217,7 @@ New in 1.2.0:
 - **The manager checks only one thing in the server's config files.** It warns when `public_address` is set only in the Lobby Server's build folder (a rebuild erases it there; set it in `Data\lobby_config.ini`). Nothing else in the config files is checked.
 - **The stale-build check uses file times only.** It compares each exe with the newest `.cs` file of that server and of `Common Class Lib`. A checkout, merge or branch switch that rewrites `.cs` files flags the build as stale even when the code didn't change. Changes to other files (`.csproj`, `.bat`, scripts) are not counted.
 
-Apart from these, no open bugs are known in the manager itself as of 24 December 2026. 1.2.0 was tested that day with stand-in programs in place of the servers: updating over 1.1.0 and 1.1.1, Start All, Stop All, and picking up servers that were already running. It has not yet been tested with real servers, or with a game in front while they start. 1.1.1 was tested the same day beside a checkout of the original Project Meteor code: it found the checkout on first start, opened, and read its log levels and scripts; with no checkout nearby it asked for the folder. No servers were started in that test, so starting and stopping real servers was last tested with 1.1.0. A fuller check of 1.1.0 on 20 December, against this project's server build: it builds with no warnings and passes its self-test. With MySQL stopped, **Start All** warned that the database was not reachable before starting anything. With MySQL running, all three servers were listening within 7 seconds, and **Stop All** stopped them in 2 seconds. A manager opened while the servers were running picked them up. The two warnings added in 1.0.3 were checked after a real rebuild on 17 December, and both correctly stayed off: the exes were newer than every `.cs` file, and `public_address` was set in both copies of `lobby_config.ini`. Neither warning has yet been seen to switch on in real use.
+Apart from these, no open bugs are known in the manager itself as of 24 December 2026. 1.2.0 was tested that day with stand-in programs in place of the servers: updating over 1.1.0 and 1.1.1, Start All, Stop All, window widths from 1000 to 1400 pixels, and picking up servers that were already running. It has not yet been tested with real servers, or with a game in front while they start. 1.1.1 was tested the same day beside a checkout of the original Project Meteor code: it found the checkout on first start, opened, and read its log levels and scripts; with no checkout nearby it asked for the folder. No servers were started in that test, so starting and stopping real servers was last tested with 1.1.0. A fuller check of 1.1.0 on 20 December, against this project's server build: it builds with no warnings and passes its self-test. With MySQL stopped, **Start All** warned that the database was not reachable before starting anything. With MySQL running, all three servers were listening within 7 seconds, and **Stop All** stopped them in 2 seconds. A manager opened while the servers were running picked them up. The two warnings added in 1.0.3 were checked after a real rebuild on 17 December, and both correctly stayed off: the exes were newer than every `.cs` file, and `public_address` was set in both copies of `lobby_config.ini`. Neither warning has yet been seen to switch on in real use.
 
 ## Licence
 
