@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 
@@ -139,7 +140,9 @@ namespace ZodiarkManager
             menu.Items.Add("Find entries like this one", null, delegate
             {
                 LogEntry e = Selected();
-                if (e != null) searchBox.Text = e.Message.Length > 60 ? e.Message.Substring(0, 60) : e.Message;
+                if (e == null) return;
+                string text = e.FirstLine;   // an event block has a blank message
+                searchBox.Text = text.Length > 60 ? text.Substring(0, 60) : text;
             });
             list.ContextMenuStrip = menu;
 
@@ -235,18 +238,17 @@ namespace ZodiarkManager
 
         private void OnAdded(LogEntry e)
         {
+            if (pause.Checked && !ErrorsOnly) return;
+            if (!Matches(e)) return;
+            if (ErrorsOnly && UnreadErrors != null) UnreadErrors(1);   // counts while paused too
             if (pause.Checked) return;
-            if (Matches(e))
-            {
-                rows.Add(e);
-                dirty = true;
-                if (ErrorsOnly && UnreadErrors != null) UnreadErrors(1);
-            }
+            rows.Add(e);
+            dirty = true;
         }
 
         private void OnUpdated(LogEntry e)
         {
-            if (pause.Checked) return;
+            if (pause.Checked || e.Dropped) return;
             dirty = true;   // the row may be on screen with new text
             // A blank entry becomes an event block once its lines arrive, so it may match now.
             // Other servers' lines can arrive in between, so insert it in sequence order, not at the end.
@@ -269,16 +271,45 @@ namespace ZodiarkManager
             return ~lo;
         }
 
-        // The store dropped its oldest entries: drop the same rows instead of rebuilding every view.
+        // The store dropped entries: drop the same rows instead of rebuilding every view, and keep the first
+        // visible row, the selection and the detail pane on the entries they were on.
         private void OnTrimmed()
         {
-            if (store.Entries.Count == 0) { Rebuild(); return; }
-            long first = store.Entries[0].Seq;
-            int n = FindRow(first);
-            if (n < 0) n = ~n;
-            if (n == 0) return;
-            rows.RemoveRange(0, n);
-            list.SelectedIndices.Clear();
+            if (pause.Checked) return;   // stays as it is; switching Pause off rebuilds the view
+
+            int[] newIndex = new int[rows.Count];
+            int kept = 0;
+            for (int i = 0; i < newIndex.Length; i++) newIndex[i] = rows[i].Dropped ? -1 : kept++;
+            if (kept == newIndex.Length) return;
+
+            LogEntry shown = Selected();
+            ListViewItem topItem = list.IsHandleCreated ? list.TopItem : null;
+            ListViewItem focusItem = list.IsHandleCreated ? list.FocusedItem : null;
+            int top = topItem == null ? -1 : topItem.Index;
+            int focus = focusItem == null ? -1 : focusItem.Index;
+            // Rows are selected one by one, so a very large selection is given up (Copy without one copies all).
+            int[] selected = new int[list.SelectedIndices.Count <= 2000 ? list.SelectedIndices.Count : 0];
+            if (selected.Length > 0) list.SelectedIndices.CopyTo(selected, 0);
+
+            rows.RemoveAll(e => e.Dropped);
+            suppressDetail = true;
+            list.BeginUpdate();
+            try
+            {
+                list.SelectedIndices.Clear();
+                list.VirtualListSize = rows.Count;
+                foreach (int i in selected)
+                    if (i < newIndex.Length && newIndex[i] >= 0) list.SelectedIndices.Add(newIndex[i]);
+                if (focus >= 0 && focus < newIndex.Length && newIndex[focus] >= 0) list.FocusedItem = list.Items[newIndex[focus]];
+                while (top >= 0 && top < newIndex.Length && newIndex[top] < 0) top++;
+                if (top >= 0 && top < newIndex.Length) list.TopItem = list.Items[newIndex[top]];
+            }
+            finally
+            {
+                list.EndUpdate();
+                suppressDetail = false;
+            }
+            if (Selected() != shown) ShowDetail();
             dirty = true;
         }
 
@@ -388,20 +419,38 @@ namespace ZodiarkManager
 
         private void SelectAll()
         {
-            // Each Add raises a selection event; without the flag the detail pane is rebuilt once per row.
+            // Rows that arrived since the last Flush are not in the list yet.
+            if (list.VirtualListSize != rows.Count) list.VirtualListSize = rows.Count;
+            if (rows.Count == 0 || !list.IsHandleCreated) return;
+            // Item -1 means every row, in one step. Adding them one by one takes seconds in a large view.
+            LVITEM all = new LVITEM();
+            all.state = all.stateMask = LVIS_SELECTED;
             suppressDetail = true;
-            list.BeginUpdate();
-            try
-            {
-                for (int i = 0; i < rows.Count; i++) list.SelectedIndices.Add(i);
-            }
-            finally
-            {
-                list.EndUpdate();
-                suppressDetail = false;
-            }
+            try { SendMessage(list.Handle, LVM_SETITEMSTATE, new IntPtr(-1), ref all); }
+            finally { suppressDetail = false; }
             ShowDetail();
         }
+
+        private const int LVM_SETITEMSTATE = 0x102B;
+        private const uint LVIS_SELECTED = 0x2;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LVITEM
+        {
+            public uint mask;
+            public int iItem, iSubItem;
+            public uint state, stateMask;
+            public IntPtr pszText;
+            public int cchTextMax, iImage;
+            public IntPtr lParam;
+            public int iIndent, iGroupId;
+            public uint cColumns;
+            public IntPtr puColumns, piColFmt;
+            public int iGroup;
+        }
+
+        [DllImport("user32", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, ref LVITEM lParam);
 
         private static string Join(IEnumerable<LogEntry> entries)
         {

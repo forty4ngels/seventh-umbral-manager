@@ -105,7 +105,7 @@ namespace ZodiarkManager
                 sb.AppendLine("== Scripts: " + r.Describe() + (r.ExtraInBuild.Count > 0 ? ", " + r.ExtraInBuild.Count + " only in build" : ""));
                 foreach (string f in r.Changed.Concat(r.Missing).Take(10)) sb.AppendLine("  " + f);
                 sb.AppendLine("== MySQL " + settings.MySqlHost + ":" + settings.MySqlPort + ": " + (ports.Any(settings.MySqlPort) ? "listening" : "not listening"));
-                string crash = ClientCrashInfo.FindRecentCrash(settings.GameClientProcess, DateTime.Now.AddDays(-2));
+                string crash = ClientCrashInfo.FindRecentCrash(settings.GameClientProcess, DateTime.Now.AddDays(-2), 0);
                 sb.AppendLine("== Last client crash (2 days): " + (crash ?? "none found"));
                 sb.AppendLine();
                 sb.AppendLine(result == 0 ? "SELFTEST OK" : "SELFTEST FAILED: see the lines with FAILED above");

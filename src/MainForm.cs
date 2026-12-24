@@ -631,8 +631,8 @@ namespace ZodiarkManager
                 Task.Run(() =>
                 {
                     System.Threading.Thread.Sleep(6000);
-                    string crash = ClientCrashInfo.FindRecentCrash(settings.GameClientProcess, since);
-                    if (crash == null) { System.Threading.Thread.Sleep(10000); crash = ClientCrashInfo.FindRecentCrash(settings.GameClientProcess, since); }
+                    string crash = ClientCrashInfo.FindRecentCrash(settings.GameClientProcess, since, id);
+                    if (crash == null) { System.Threading.Thread.Sleep(10000); crash = ClientCrashInfo.FindRecentCrash(settings.GameClientProcess, since, id); }
                     return crash;
                 }).ContinueWith(t =>
                 {
@@ -856,6 +856,7 @@ namespace ZodiarkManager
         }
 
         // Offers the two post-build fixes before the Map Server starts. Returns false to cancel.
+        // Closing the manager from the tray while a question is open ends the question with "No": that cancels too.
         private bool PrepareMapStart()
         {
             if (!settings.CheckBeforeMapStart) return true;
@@ -867,8 +868,9 @@ namespace ZodiarkManager
                 DialogResult r = MessageBox.Show(this,
                     "The Map Server's file log level is " + lvl + " (a rebuild resets it).\n\nSet it to Debug before starting?",
                     "Map Server log level", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-                if (r == DialogResult.Cancel) return false;
+                if (r == DialogResult.Cancel || IsDisposed) return false;
                 if (r == DialogResult.Yes) SetLogLevel("Map", "Debug");
+                if (IsDisposed) return false;
             }
 
             ScriptSyncResult s = scriptSync.Compare(settings.ScriptsSourceDir(), settings.ScriptsBuildDir());
@@ -894,12 +896,12 @@ namespace ZodiarkManager
                 }
                 sb.Append("Copy them from Data\\scripts before starting?");
                 DialogResult r = MessageBox.Show(this, sb.ToString(), "Scripts out of sync", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
-                if (r == DialogResult.Cancel) return false;
+                if (r == DialogResult.Cancel || IsDisposed) return false;
                 if (r == DialogResult.Yes && !SyncScripts(false) &&
                     MessageBox.Show(this, "Not all scripts could be copied (see the log).\n\nStart the Map Server anyway?", "Scripts out of sync", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
                     return false;
             }
-            return true;
+            return !IsDisposed;
         }
 
         private static string ListOf(List<string> files, int max)
@@ -1295,6 +1297,11 @@ namespace ZodiarkManager
                 if (!all.Matches(e)) continue;
                 sb.AppendLine(e.FullText);
                 n++;
+            }
+            if (n == 0)
+            {
+                MessageBox.Show(this, "Nothing to copy: the All tab was cleared after the last marker.", "Copy since marker", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
             }
             try { Clipboard.SetText(sb.ToString()); } catch (Exception ex) { MessageBox.Show(this, ex.Message); return; }
             store.AddPanel("Manager", LogLevel.Info, "Copied " + n + " entries since the last marker (filters of the All tab).", EntryKind.Panel);

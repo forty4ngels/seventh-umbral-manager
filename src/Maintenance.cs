@@ -272,7 +272,7 @@ namespace ZodiarkManager
     {
         private static readonly Regex OffsetRx = new Regex(@"(?:Fault offset|Offset):\s*(0x[0-9a-fA-F]+)", RegexOptions.Compiled);
 
-        public static string FindRecentCrash(string processName, DateTime since)
+        public static string FindRecentCrash(string processName, DateTime since, int pid)
         {
             try
             {
@@ -285,6 +285,7 @@ namespace ZodiarkManager
                         if (e.TimeGenerated < since) break;
                         if ((e.InstanceId & 0xFFFF) != 1000) continue;
                         if (e.Message == null || e.Message.IndexOf(processName + ".exe", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        if (!IsFrom(e.ReplacementStrings, pid)) continue;
                         Match m = OffsetRx.Match(e.Message);
                         return "crashed at " + e.TimeGenerated.ToString("HH:mm:ss") + (m.Success ? ", fault offset " + m.Groups[1].Value : "");
                     }
@@ -292,6 +293,17 @@ namespace ZodiarkManager
             }
             catch (Exception) { }
             return null;
+        }
+
+        // The ninth value of the event is the process id in hexadecimal, with or without 0x.
+        // If it can't be read, the event counts, as it did before; pid 0 asks for any process.
+        public static bool IsFrom(string[] values, int pid)
+        {
+            if (pid == 0 || values == null || values.Length < 9 || values[8] == null) return true;
+            string hex = values[8].Trim();
+            if (hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) hex = hex.Substring(2);
+            int id;
+            return !Int32.TryParse(hex, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out id) || id == pid;
         }
     }
 }

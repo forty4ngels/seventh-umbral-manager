@@ -66,7 +66,7 @@ namespace ZodiarkManager
         [Category("5. Logs"), Description("How much of each existing log file to load at startup, in kilobytes.")]
         public int InitialLogKilobytes { get; set; }
 
-        [Category("5. Logs"), Description("Maximum log entries kept in memory (all servers together).")]
+        [Category("5. Logs"), Description("Maximum log entries kept in memory (all servers together). When it is full, older packet dumps and pathfinding lines go first. The log files are not touched.")]
         public int MaxLogEntries { get; set; }
 
         [Browsable(false)] public int WindowX { get; set; }

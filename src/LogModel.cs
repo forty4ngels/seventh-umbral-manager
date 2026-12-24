@@ -29,6 +29,7 @@ namespace ZodiarkManager
         public string Message;
         public List<string> More; // continuation lines (hex dumps, stack traces, event blocks)
         public EntryKind Kind;
+        public bool Dropped;      // no longer in the store; views take its row out
 
         public int ExtraLines { get { return More == null ? 0 : More.Count; } }
 
@@ -62,7 +63,7 @@ namespace ZodiarkManager
                         }
                     }
                     if (head == null)
-                        return Message.Trim().Length > 0 ? Message : FirstMore();
+                        return FirstLine;
                     StringBuilder sb = new StringBuilder(head);
                     if (starter != null) sb.Append("  ").Append(starter);
                     if (caller != null) sb.Append("  caller ").Append(caller);
@@ -72,19 +73,22 @@ namespace ZodiarkManager
                 }
                 if (ExtraLines > 0)
                 {
-                    string msg = Message.Trim().Length > 0 ? Message : FirstMore();
-                    return msg + "   (+" + ExtraLines + " lines)";
+                    return FirstLine + "   (+" + ExtraLines + " lines)";
                 }
                 return Message;
             }
         }
 
-        private string FirstMore()
+        // The message, or the first line with text when the message is blank (event blocks).
+        public string FirstLine
         {
-            if (More == null) return "";
-            foreach (string l in More)
-                if (l.Trim().Length > 0) return l.Trim();
-            return "";
+            get
+            {
+                if (Message.Trim().Length > 0 || More == null) return Message;
+                foreach (string l in More)
+                    if (l.Trim().Length > 0) return l.Trim();
+                return "";
+            }
         }
 
         public string FullText
@@ -188,12 +192,31 @@ namespace ZodiarkManager
             e.Seq = nextSeq++;
             Entries.Add(e);
             if (Added != null) Added(e);
-            if (Entries.Count > MaxEntries)
+            if (Entries.Count > MaxEntries) Trim();
+        }
+
+        // Trims down to 80% in one go, even if MaxEntries was just lowered a long way. Packet dumps and pathfinding
+        // counters go first, oldest first, so that they don't push errors and markers out. The newest entries
+        // (a fifth of the limit) are left out of that, so a view that shows packets keeps its latest ones.
+        private void Trim()
+        {
+            int drop = Entries.Count - MaxEntries / 5 * 4;
+            int older = Entries.Count - MaxEntries / 5;
+            for (int i = 0; i < older && drop > 0; i++)
             {
-                // Trim down to 80% in one go, even if MaxEntries was just lowered a long way.
-                Entries.RemoveRange(0, Entries.Count - MaxEntries * 4 / 5);
-                if (Trimmed != null) Trimmed();
+                LogEntry e = Entries[i];
+                if (e.Kind != EntryKind.Packet && e.Kind != EntryKind.Pathfinding) continue;
+                e.Dropped = true;
+                drop--;
             }
+            for (int i = 0; i < Entries.Count && drop > 0; i++)
+            {
+                if (Entries[i].Dropped) continue;
+                Entries[i].Dropped = true;
+                drop--;
+            }
+            Entries.RemoveAll(e => e.Dropped);
+            if (Trimmed != null) Trimmed();
         }
 
         public static LogLevel ParseLevel(string s)

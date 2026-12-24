@@ -21,7 +21,17 @@ namespace ZodiarkManager
             string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
             if (Path.GetFileName(exe).StartsWith(Prefix)) return StandIn(exe);
             if (args.Length == 2 && args[0] == "--closeconsole") return ConsoleClose.RunHelper(int.Parse(args[1])); // as in Program.cs
-            if (args.Length == 0) return RunOnOwnDesktop(exe);
+            if (args.Length == 0)
+            {
+                // One run at a time: they share a folder and the stand-ins' names.
+                bool first;
+                using (new Mutex(true, "ZodiarkManager_tests", out first))
+                {
+                    if (first) return RunOnOwnDesktop(exe);
+                    Console.WriteLine("The tests are already running.");
+                    return 1;
+                }
+            }
 
             System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall = false;
             SynchronizationContext.SetSynchronizationContext(new System.Windows.Forms.WindowsFormsSynchronizationContext());
@@ -36,6 +46,7 @@ namespace ZodiarkManager
             Run("Shortcuts", ShortcutTests);
             try
             {
+                Run("Log views", LogViewTests);
                 Run("Stopping a server", StopTests);
                 Run("The window", FormTests);
             }
