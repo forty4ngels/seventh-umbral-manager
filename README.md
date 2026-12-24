@@ -38,7 +38,7 @@ Part of the FFXIV 1.0 restoration project: Zodiark Server (private for now) · [
 
 Zodiark Manager (called "the manager" below) starts and stops the Lobby, World and Map servers, shows all three logs live in one window, and handles the routine steps after you rebuild the server.
 
-The project aims to match the original game at patch 1.23b as closely as possible. What doesn't match it yet is listed in the server's own repository, which is private for now. The manager also works with your own checkout of [Project Meteor](https://bitbucket.org/Ioncannon/project-meteor-server), the server this project builds on; the few parts that need a newer server say so.
+The project aims to match the original game at patch 1.23b as closely as possible. What doesn't match it yet is listed in the server's own repository, which is private for now. The manager also works with your own checkout of [Project Meteor](https://bitbucket.org/Ioncannon/project-meteor-server), the server this project builds on; the few parts that need a newer server say so. One thing to change there first: the Lobby and World Servers of the original both name their log file `map.log`, while the manager looks for `lobby.log` and `world.log`. Change the name in `Lobby Server\NLog.config` and `World Server\NLog.config` and rebuild; until then the manager doesn't show their logs, errors and failed starts.
 
 ## Requirements
 
@@ -115,7 +115,7 @@ The manager uses the same dark violet and silver as Zodiark Launcher, the projec
 - the server and Maintenance boxes as dark cards with serif silver titles;
 - log views with a dark background, colours chosen to read on it, drawn tabs (an Errors tab with unread errors shows in red), and dark scroll bars on Windows 10 (version 1809 or later) and Windows 11.
 
-All of it is drawn in code. The emblem, the icon, the installer's pictures and the README's banners are in `src\ZodiarkArt.cs`, which is the same file in Zodiark Launcher. The two banners, `docs\banner-light.png` and `docs\banner-dark.png`, are the only pictures kept in the repository: run `ZodiarkManager.exe --makebanner docs` to draw them again after a change to the art.
+All of it is drawn in code. The emblem, the icon, the installer's pictures and the README's banners are in `src\ZodiarkArt.cs`, which is the same file in Zodiark Launcher. The two banners, `docs\banner-light.png` and `docs\banner-dark.png`, are the only pictures kept in the repository: run `bin\ZodiarkManager.exe --makebanner docs` from the repository's folder to draw them again after a change to the art.
 
 ## Features
 
@@ -133,7 +133,7 @@ All of it is drawn in code. The emblem, the icon, the installer's pictures and t
   - **Restart needed:** shown when the server's exe was rebuilt after it started.
   - **Rebuild needed:** shown when a server's source code is newer than its exe.
   - **`public_address` at risk:** shown on the Lobby card when it is set only in the build folder, where a rebuild erases it. The original Project Meteor doesn't have this setting, so the warning never shows there.
-- **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden. Since 1.1.1 the console opens without taking the focus in every mode, so servers can start and stop in the background while a game or another program is in front. If your server has a `quiet_start` setting (the original Project Meteor doesn't), it also minimizes its own console as it starts, so Normal ends up minimized too; set `quiet_start=false` in the `[Console]` section of its config file to keep the console at normal size.
+- **Console windows** start minimized by default. Change this in Settings: Minimized, Normal or Hidden. Since 1.1.1 the console opens without taking the focus in every mode, so servers can start and stop in the background while a game or another program is in front.
 - **Stopping a server** closes its console window, the same as clicking its X. A server still running after 3 seconds is killed.
 
 ### Logs
@@ -172,7 +172,7 @@ A rebuild puts back each server's own `NLog.config`, with the log level it has i
 - **A card says Crashed while the server's window is still open.** The Map Server logged an unhandled exception (the FATAL entry in its log) and its console is waiting for Enter. Use Restart.
 - **Startup failed.** The server stopped at a startup error, usually the database: check that MySQL is running and check the server's `.ini` settings, then Stop and Start.
 - **World Server logs "Failed to connect".** It started before the Map Server was listening. It tries again by itself when it has something to send there, for example when a player logs in. If that doesn't help, restart World once Map is running. **Start All** avoids this.
-- **No logs appear.** Check the server folder (**More > Change server folder...**) and `BuildConfiguration` in Settings. The manager reads `<server>\bin\<BuildConfiguration>\logs\`.
+- **No logs appear.** Check the server folder (**More > Change server folder...**) and `BuildConfiguration` in Settings. The manager reads `<server>\bin\<BuildConfiguration>\logs\`. With the original Project Meteor, Lobby and World show nothing until you rename their log files (see [What it does](#what-it-does)).
 
 ## Command line
 
